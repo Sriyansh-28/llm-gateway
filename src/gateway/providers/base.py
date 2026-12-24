@@ -14,6 +14,7 @@ class Failure(StrEnum):
     SERVER = "server_error"
     RATE_LIMITED = "rate_limited"  # a per-minute limit: soon over
     QUOTA_USED_UP = "quota_used_up"  # a per-day limit: skip until it resets
+    CIRCUIT_OPEN = "circuit_open"  # not called at all, because it kept failing
     REFUSED_KEY = "refused_key"
     MODEL_GONE = "model_gone"
     BAD_REQUEST = "bad_request"

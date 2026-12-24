@@ -4,11 +4,9 @@ import asyncio
 
 import pytest
 
-from gateway.config import Timeouts
 from gateway.providers.base import Failure, ProviderError
 from gateway.providers.openai_api import OpenAIProvider
 
-TIMEOUTS = Timeouts(connect_s=0.3, first_token_s=0.5, total_s=1)
 CHUNK = b'data: {"choices":[{"index":0,"delta":{"content":"hi"},"finish_reason":null}]}\n\n'
 OK = b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n"
 
@@ -29,8 +27,8 @@ async def run(answer: bytes, *, stream: bool):
     provider = OpenAIProvider("p", f"http://127.0.0.1:{port}", "k")
     try:
         if stream:
-            return [c async for c in provider.stream("m", {}, TIMEOUTS)]
-        return await provider.complete("m", {}, TIMEOUTS)
+            return [c async for c in provider.stream("m", {}, connect_s=0.3)]
+        return await provider.complete("m", {}, connect_s=0.3, total_s=1)
     finally:
         await provider.aclose()
         server.close()
@@ -76,6 +74,6 @@ async def test_a_200_that_is_really_an_error(body, failure):
 async def test_nothing_listening():
     provider = OpenAIProvider("p", "http://127.0.0.1:1", "k")
     with pytest.raises(ProviderError) as caught:
-        await provider.complete("m", {}, TIMEOUTS)
+        await provider.complete("m", {}, connect_s=0.3, total_s=1)
     assert caught.value.failure in {Failure.NETWORK, Failure.CONNECT_TIMEOUT}
     await provider.aclose()

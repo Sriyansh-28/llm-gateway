@@ -11,7 +11,6 @@ from typing import Any
 
 import httpx
 
-from gateway.config import Timeouts
 from gateway.providers.base import Failure, ProviderError
 from gateway.providers.limits import classify_429, retry_after
 
@@ -54,9 +53,9 @@ class OpenAIProvider:
         return body
 
     @asynccontextmanager
-    async def _post(self, body: Json, timeouts: Timeouts) -> AsyncIterator[httpx.Response]:
+    async def _post(self, body: Json, connect_s: float) -> AsyncIterator[httpx.Response]:
         # Only connecting is timed here. The caller times the first token and the whole reply.
-        timeout = httpx.Timeout(None, connect=timeouts.connect_s, pool=timeouts.connect_s)
+        timeout = httpx.Timeout(None, connect=connect_s, pool=connect_s)
         try:
             async with self._client.stream(
                 "POST", "/chat/completions", json=body, timeout=timeout
@@ -71,11 +70,13 @@ class OpenAIProvider:
         except httpx.HTTPError as exc:
             raise ProviderError(Failure.NETWORK, type(exc).__name__) from exc
 
-    async def complete(self, model_id: str, payload: Json, timeouts: Timeouts) -> Json:
+    async def complete(
+        self, model_id: str, payload: Json, *, connect_s: float, total_s: float
+    ) -> Json:
         try:
             async with (
-                asyncio.timeout(timeouts.total_s),
-                self._post(self._body(model_id, payload, stream=False), timeouts) as response,
+                asyncio.timeout(total_s),
+                self._post(self._body(model_id, payload, stream=False), connect_s) as response,
             ):
                 await response.aread()
         except TimeoutError as exc:
@@ -89,11 +90,11 @@ class OpenAIProvider:
         return reply
 
     async def stream(
-        self, model_id: str, payload: Json, timeouts: Timeouts
+        self, model_id: str, payload: Json, *, connect_s: float
     ) -> AsyncGenerator[Json]:
         """Yield chunks. Ending without a finish_reason counts as cut off, not as done."""
         finished = False
-        async with self._post(self._body(model_id, payload, stream=True), timeouts) as response:
+        async with self._post(self._body(model_id, payload, stream=True), connect_s) as response:
             async for line in response.aiter_lines():
                 # Lines starting with ":" are comments that keep the connection open.
                 if not line.startswith("data:"):

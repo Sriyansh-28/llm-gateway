@@ -48,7 +48,12 @@ async def record_model(
         case = todo[0]
         started = time.perf_counter()
         try:
-            reply = await provider.complete(model.id, case.payload, config.timeouts)
+            reply = await provider.complete(
+                model.id,
+                case.payload,
+                connect_s=config.timeouts.connect_s,
+                total_s=config.timeouts.total_s,
+            )
         except ProviderError as exc:
             if exc.failure is Failure.QUOTA_USED_UP:
                 return "today's free quota is used"
