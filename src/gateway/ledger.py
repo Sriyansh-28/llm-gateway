@@ -13,7 +13,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from sqlalchemy import Date, Engine, cast, func, insert, select, update
+from sqlalchemy import Date, Engine, and_, bindparam, cast, func, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as upsert
 from sqlalchemy.exc import OperationalError
 
@@ -21,6 +21,58 @@ from gateway.config import DataClass
 from gateway.db import api_keys, budget_days, calls
 
 log = logging.getLogger("gateway.ledger")
+
+# Built once: putting a statement together costs more CPU than sending it.
+
+# Creates or fetches the key's row for today (UTC), and locks it until the commit either way.
+_LOCK_TODAY = (
+    upsert(budget_days)
+    .values(
+        key_id=bindparam("key"),
+        day=cast(func.timezone("UTC", func.now()), Date),
+        used_tokens=0,
+        used_cost_nusd=0,
+    )
+    .on_conflict_do_update(
+        index_elements=[budget_days.c.key_id, budget_days.c.day],
+        set_={"used_tokens": budget_days.c.used_tokens},
+    )
+    .returning(budget_days)
+)
+_LIMITS_AND_HELD = (
+    select(
+        api_keys.c.daily_tokens,
+        api_keys.c.daily_cost_nusd,
+        func.coalesce(func.sum(calls.c.reserved_tokens), 0).label("held_tokens"),
+        func.coalesce(func.sum(calls.c.reserved_cost_nusd), 0).label("held_cost"),
+    )
+    .select_from(
+        api_keys.outerjoin(
+            calls,
+            and_(
+                calls.c.key_id == api_keys.c.id,
+                calls.c.day == bindparam("today"),
+                calls.c.status == "open",
+                calls.c.expires_at > func.now(),
+            ),
+        )
+    )
+    .where(api_keys.c.id == bindparam("key"))
+    .group_by(api_keys.c.id)
+)
+_FINISH = (
+    update(calls)
+    .where(calls.c.id == bindparam("call"), calls.c.status == "open")
+    .returning(calls.c.key_id, calls.c.day)
+)
+_CHARGE = (
+    update(budget_days)
+    .where(budget_days.c.key_id == bindparam("key"), budget_days.c.day == bindparam("on"))
+    .values(
+        used_tokens=budget_days.c.used_tokens + bindparam("tokens"),
+        used_cost_nusd=budget_days.c.used_cost_nusd + bindparam("cost"),
+    )
+)
 
 
 @dataclass
@@ -67,39 +119,14 @@ class Ledger:
         """Reserve the worst case, or raise BudgetRefused. A refusal is recorded too."""
         call_id = uuid.uuid4()
         with self._engine.begin() as conn:
-            # This locks the key's row for today until the commit, so calls on one key take turns.
-            today = cast(func.timezone("UTC", func.now()), Date)
-            row = conn.execute(
-                upsert(budget_days)
-                .values(key_id=key_id, day=today, used_tokens=0, used_cost_nusd=0)
-                .on_conflict_do_update(
-                    index_elements=[budget_days.c.key_id, budget_days.c.day],
-                    set_={"used_tokens": budget_days.c.used_tokens},
-                )
-                .returning(budget_days)
-            ).one()
+            # Calls on one key take turns from here to the commit.
+            row = conn.execute(_LOCK_TODAY, {"key": key_id}).one()
             # A new statement sees everything committed before the lock was granted.
-            still_open = (
-                calls.c.key_id == key_id,
-                calls.c.day == row.day,
-                calls.c.status == "open",
-                calls.c.expires_at > func.now(),
-            )
-            held = conn.execute(
-                select(
-                    func.coalesce(func.sum(calls.c.reserved_tokens), 0).label("tokens"),
-                    func.coalesce(func.sum(calls.c.reserved_cost_nusd), 0).label("cost"),
-                ).where(*still_open)
-            ).one()
-            limits = conn.execute(
-                select(api_keys.c.daily_tokens, api_keys.c.daily_cost_nusd).where(
-                    api_keys.c.id == key_id
-                )
-            ).one()
+            now = conn.execute(_LIMITS_AND_HELD, {"key": key_id, "today": row.day}).one()
             refused = None
             for unit, limit, used, holding, needed in (
-                ("token", limits.daily_tokens, row.used_tokens, held.tokens, tokens),
-                ("cost", limits.daily_cost_nusd, row.used_cost_nusd, held.cost, cost_nusd),
+                ("token", now.daily_tokens, row.used_tokens, now.held_tokens, tokens),
+                ("cost", now.daily_cost_nusd, row.used_cost_nusd, now.held_cost, cost_nusd),
             ):
                 if limit is not None and used + holding + needed > limit:
                     refused = BudgetRefused(unit, limit, used, int(holding), needed)
@@ -130,22 +157,14 @@ class Ledger:
         """Swap the reservation for the real use. Closing a second time changes nothing."""
         with self._engine.begin() as conn:
             row = conn.execute(
-                update(calls)
-                .where(calls.c.id == call_id, calls.c.status == "open")
-                .values(**vars(outcome), finished_at=func.now())
-                .returning(calls.c.key_id, calls.c.day)
+                _FINISH.values(**vars(outcome), finished_at=func.now()), {"call": call_id}
             ).one_or_none()
             if row is None:
                 return
+            used = outcome.prompt_tokens + outcome.completion_tokens
             conn.execute(
-                update(budget_days)
-                .where(budget_days.c.key_id == row.key_id, budget_days.c.day == row.day)
-                .values(
-                    used_tokens=budget_days.c.used_tokens
-                    + outcome.prompt_tokens
-                    + outcome.completion_tokens,
-                    used_cost_nusd=budget_days.c.used_cost_nusd + outcome.cost_nusd,
-                )
+                _CHARGE,
+                {"key": row.key_id, "on": row.day, "tokens": used, "cost": outcome.cost_nusd},
             )
 
     def close_or_log(self, call_id: uuid.UUID, outcome: Outcome) -> None:
