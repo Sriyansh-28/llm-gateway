@@ -136,3 +136,12 @@ async def test_an_edited_score_is_caught(recorder):
     path.write_text(path.read_text(encoding="utf-8").replace('"score": 0', '"score": 1'), "utf-8")
     with pytest.raises(ValueError, match="does not match"):
         load("alpha", "one", cases, root)
+
+
+async def test_two_models_whose_file_names_clash_are_never_mixed_up(recorder):
+    run, _, cases, root = recorder
+    await run()
+    path_for("alpha", "one", root).rename(path_for("alpha", "a/b", root))
+    assert path_for("alpha", "a/b", root) == path_for("alpha", "a_b", root)
+    with pytest.raises(ValueError, match="another model"):
+        load("alpha", "a_b", cases, root)

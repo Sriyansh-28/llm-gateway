@@ -27,7 +27,7 @@ from gateway.providers.fake import FakeTransport
 from gateway.providers.openai_api import OpenAIProvider
 from gateway.reliability import Attempts, Health, first_success
 from gateway.settings import secret_from_env
-from gateway.usage import Tally, has_output, most_prompt_tokens
+from gateway.usage import Tally, has_output, most_prompt_tokens, prompt_text
 
 log = logging.getLogger("gateway.proxy")
 Json = dict[str, Any]
@@ -198,7 +198,8 @@ class Gateway:
     async def chat(self, request: ChatRequest, key: ApiKey) -> Response:
         candidates = self.candidates(request)
         call_id = await self._reserve(request, candidates, key)
-        call = Call(self.ledger, call_id, Tally(request.messages))
+        payload = request.payload(self.config.default_max_tokens)
+        call = Call(self.ledger, call_id, Tally(prompt_text(payload)))
         try:
             if request.stream:
                 return await self._stream(request, candidates, call)
@@ -306,6 +307,7 @@ class Gateway:
             await started.chunks.aclose()
             if call.outcome.status == "disconnected":
                 self.health.abandoned(name)
+                call.attempts.end_last("disconnected")
             await call.close(self.config)
 
         return sse.EventStream(
@@ -342,11 +344,13 @@ class Gateway:
         except ProviderError as exc:
             # The caller already has part of this answer, so another model must not finish it.
             self.health.failed(name, exc)
+            call.attempts.end_last(exc.failure)
             error = public_error(exc)
             call.failed(error.code)
             yield sse.event(error.body())
             return
         self.health.succeeded(name)
+        call.attempts.end_last("ok")
         call.outcome.status = "ok"
         yield sse.DONE
 

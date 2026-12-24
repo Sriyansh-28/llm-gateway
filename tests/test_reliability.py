@@ -272,3 +272,26 @@ def test_a_caller_who_leaves_does_not_block_the_probe(gateway):
     probe.close()
     gateway.calls(3)
     assert answered(gateway.ask()) == "alpha/one"
+
+
+@pytest.mark.parametrize(
+    ("reply", "result"),
+    [
+        (FakeReply(text="a b c d", per_token_s=0.1), "ok"),
+        (FakeReply(text="a b c d", per_token_s=0.1, cut_after=3), "cut_off"),
+    ],
+)
+def test_the_trail_says_how_a_stream_ended_not_how_it_began(gateway, reply, result):
+    gateway.fake("alpha").script("one", reply)
+    gateway.ask(stream=True)
+    attempt = gateway.calls()[0].attempts[0]
+    assert attempt["result"] == result
+    assert attempt["ms"] >= 180  # the whole stream, not the time to the first token
+
+
+def test_the_trail_says_when_the_caller_left(gateway):
+    gateway.fake("alpha").script("one", FakeReply(text="w " * 40, per_token_s=0.03))
+    stream = gateway.sdk.chat.completions.create(model="auto", messages=HI, stream=True)
+    next(iter(stream))
+    stream.close()
+    assert gateway.calls()[0].attempts[0]["result"] == "disconnected"

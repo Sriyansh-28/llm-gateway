@@ -237,3 +237,14 @@ def test_killing_the_server_does_not_hold_the_budget_forever(gateway, keys, data
     while (response := gateway.ask()).status_code != 200:
         assert time.monotonic() < deadline, "the reservation never expired"
         time.sleep(0.25)
+
+
+def test_an_estimated_prompt_includes_the_tools(gateway):
+    silent = FakeReply(report_usage=False)
+    gateway.fake("beta").script("one", silent, silent)
+    tool = {"type": "function", "function": {"name": "f", "description": "x" * 4000}}
+    gateway.ask("beta/one")
+    gateway.ask("beta/one", tools=[tool])
+    plain, with_tools = gateway.calls(2)
+    assert with_tools.usage_estimated
+    assert with_tools.prompt_tokens - plain.prompt_tokens >= 1000
