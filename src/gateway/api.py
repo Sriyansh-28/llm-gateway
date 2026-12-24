@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from decimal import Decimal
 from typing import Annotated, Any
 
 from anyio import to_thread
@@ -78,6 +79,8 @@ class NewKey(BaseModel):
 
     name: str = Field(min_length=1, max_length=100)
     role: Role = "caller"
+    daily_tokens: int | None = Field(default=None, ge=0)
+    daily_cost_usd: Decimal | None = Field(default=None, ge=0, le=1_000_000)
 
 
 @router.post("/admin/keys", status_code=201)
@@ -85,8 +88,9 @@ async def create_key(
     new: NewKey, request: Request, _: Annotated[ApiKey, Depends(_admin)]
 ) -> dict[str, Any]:
     keys: KeyStore = request.app.state.keys
-    key_id, key = await to_thread.run_sync(keys.create, new.name, new.role)
-    return {"id": key_id, "name": new.name, "role": new.role, "key": key}
+    cost = None if new.daily_cost_usd is None else int(new.daily_cost_usd * 10**9)
+    key_id, key = await to_thread.run_sync(keys.create, new.name, new.role, new.daily_tokens, cost)
+    return {"id": key_id, "key": key, **new.model_dump(mode="json")}
 
 
 @router.get("/admin/keys")

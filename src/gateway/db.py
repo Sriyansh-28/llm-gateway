@@ -11,6 +11,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Column,
+    Date,
     DateTime,
     Engine,
     ForeignKey,
@@ -47,7 +48,19 @@ api_keys = Table(
     Column("role", Text, nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     Column("revoked_at", DateTime(timezone=True)),
+    Column("daily_tokens", BigInteger),  # no limit if empty
+    Column("daily_cost_nusd", BigInteger),
     CheckConstraint("role IN ('admin', 'caller')", name="role"),
+)
+
+# What a key has used on one UTC day. Calls on the same key take turns by locking this row.
+budget_days = Table(
+    "budget_days",
+    metadata,
+    Column("key_id", BigInteger, ForeignKey("api_keys.id"), primary_key=True),
+    Column("day", Date, primary_key=True),
+    Column("used_tokens", BigInteger, nullable=False),
+    Column("used_cost_nusd", BigInteger, nullable=False),
 )
 
 # One row per call that passed the key check and validation. It never holds prompt or reply text.
@@ -61,6 +74,10 @@ calls = Table(
     Column("stream", Boolean, nullable=False),
     Column("status", Text, nullable=False),
     Column("error_code", Text),
+    Column("day", Date, nullable=False),
+    Column("reserved_tokens", BigInteger, nullable=False),
+    Column("reserved_cost_nusd", BigInteger, nullable=False),
+    Column("expires_at", DateTime(timezone=True)),
     Column("model", Text),  # the model that answered
     Column("prompt_tokens", BigInteger),
     Column("completion_tokens", BigInteger),
@@ -71,7 +88,8 @@ calls = Table(
     Column("total_ms", Integer),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     Column("finished_at", DateTime(timezone=True)),
-    CheckConstraint("status IN ('open', 'ok', 'error', 'disconnected')", name="status"),
+    CheckConstraint("status IN ('open', 'ok', 'error', 'disconnected', 'refused')", name="status"),
+    Index("ix_calls_open", "key_id", "day", postgresql_where=text("status = 'open'")),
     Index("ix_calls_key_id_created_at", "key_id", "created_at"),
 )
 
