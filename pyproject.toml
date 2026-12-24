@@ -1,0 +1,61 @@
+[project]
+name = "llm-gateway"
+version = "0.1.0"
+description = "One API in front of several LLM providers, with a release gate on routing changes"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = "==3.12.*"
+dependencies = [
+    "alembic>=1.20",
+    "fastapi>=0.168",
+    "httpx>=0.29",
+    "psycopg[binary]>=3.3",
+    "pydantic-settings>=2.16",
+    "pyyaml>=6.0",
+    "sqlalchemy>=2.1",
+    "uvicorn>=0.58",
+]
+
+[dependency-groups]
+dev = [
+    "mypy>=2.5",
+    "openai>=3.76",
+    # A real Postgres as a Python package, for laptops without Docker. CI uses the postgres image.
+    "pixeltable-pgserver>=0.7.2; sys_platform == 'win32'",
+    "pytest>=9.2",
+    "pytest-asyncio>=1.5",
+    "ruff>=0.17",
+    "types-pyyaml>=6.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/gateway"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra --strict-markers"
+filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = [".python", ".pg"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "ASYNC", "SIM", "RUF"]
+ignore = ["S311", "ASYNC109"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+"scripts/*" = ["S"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src", "scripts"]

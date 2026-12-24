@@ -1,0 +1,10 @@
+*
+!src
+!migrations
+!config
+!alembic.ini
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+**/__pycache__
