@@ -65,3 +65,10 @@ def test_cost_is_exact_and_rounds_up():
     assert Price(input=0.17, output=0.36).nusd(1000, 100) == 206_000
     assert Price(input=0.0001, output=0).nusd(1, 0) == 1
     assert Price(input=0, output=0).nusd(5, 5) == 0
+
+
+def test_the_readme_shows_the_saved_load_test():
+    import bench
+
+    readme = Path("README.md").read_text(encoding="utf-8")
+    assert bench.with_results(readme) == readme, "run: python scripts/bench.py readme"
