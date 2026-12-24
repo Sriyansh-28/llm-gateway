@@ -30,7 +30,7 @@ def config():
     )
 
 
-@pytest.mark.parametrize(("failure", "stream"), itertools.product(FAILURES, [False, True]))
+@pytest.mark.parametrize(("failure", "stream"), list(itertools.product(FAILURES, [False, True])))
 def test_no_failure_makes_a_private_request_fall_back_to_beta(gateway, failure, stream):
     gateway.fake("alpha").script("one", *FAILURES[failure])
     response = gateway.ask(stream=stream)

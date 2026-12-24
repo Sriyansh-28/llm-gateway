@@ -45,6 +45,25 @@ jobs:
       - run: uv sync
       - run: uv run pytest
 
+  # Compares the routing rules in this pull request with those on the branch it goes into.
+  release-gate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --no-dev
+      - name: Compare the old and new rules on the recorded replies
+        run: |
+          git show "origin/$BASE:config/gateway.yaml" > "$RUNNER_TEMP/released.yaml"
+          uv run --no-sync python -m gateway.evals.gate --old "$RUNNER_TEMP/released.yaml" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash # for pipefail, so tee does not hide a blocked release
+        env:
+          BASE: ${{ github.base_ref }}
+
   container:
     runs-on: ubuntu-latest
     steps:
