@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -36,6 +37,9 @@ SETTINGS = frozenset(
         "messages.name",
     }
 )
+
+# Every request is private unless the caller marks it public.
+DataClass = Literal["private", "public"]
 
 Seconds = Annotated[float, Field(gt=0, le=600)]
 
@@ -83,6 +87,13 @@ class FakeReply(Strict):
     report_usage: bool = True
 
 
+class Terms(Strict):
+    """Where a provider says what it does with submitted content, and when that was last read."""
+
+    url: str = Field(pattern=r"^https://")
+    read_on: date
+
+
 class Provider(Strict):
     kind: Literal["openai", "fake"] = "openai"
     base_url: str = "http://fake"
@@ -92,6 +103,10 @@ class Provider(Strict):
     # The free plan's limit. Only the recorder paces itself by it; the gateway reacts to 429s.
     requests_per_minute: float = Field(default=60, gt=0)
     limits_shared_by: Literal["model", "provider"] = "model"
+    # May the provider train on, review or otherwise use what is sent to it? If so it only gets
+    # public requests. A real provider has no default here: someone has to read the terms.
+    may_use_content: bool | None = None
+    terms: Terms | None = None
 
     @model_validator(mode="after")
     def _real_providers_need_a_url_and_a_key(self) -> Provider:
@@ -99,6 +114,8 @@ class Provider(Strict):
             self.api_key_env and self.base_url.startswith(("https://", "http://127.0.0.1"))
         ):
             raise ValueError("needs an https base_url and an api_key_env")
+        if self.kind == "openai" and (self.may_use_content is None or self.terms is None):
+            raise ValueError("needs may_use_content and the terms it comes from")
         return self
 
 
@@ -196,16 +213,23 @@ class Config(Strict):
         kinds = {self.provider_of(m).kind for rule in rules for m in rule.models}
         return len(kinds) > 1
 
+    def may_receive(self, model: str, data_class: DataClass) -> bool:
+        return data_class == "public" or not self.provider_of(model).may_use_content
+
     def provider_of(self, model: str) -> Provider:
         return self.providers[self.models[model].provider]
 
-    def models_for(self, name: str, features: Features) -> tuple[str, ...] | None:
-        """The models to try, in order. None if there is no such route or model."""
-        if name in self.models:
-            return (name,)
-        for rule in self.routes.get(name, ()):
+    def models_for(
+        self, name: str, features: Features, data_class: DataClass
+    ) -> tuple[str, ...] | None:
+        """The models to try, in order.
+
+        None if there is no such route or model. Empty if none of them may receive the request.
+        """
+        rules = (Rule(models=(name,)),) if name in self.models else self.routes.get(name, ())
+        for rule in rules:
             if rule.when.matches(features):
-                return rule.models
+                return tuple(m for m in rule.models if self.may_receive(m, data_class))
         return None
 
 

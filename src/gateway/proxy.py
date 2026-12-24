@@ -18,7 +18,7 @@ from starlette.responses import Response
 from gateway import sse
 from gateway.auth import ApiKey
 from gateway.chat import ChatRequest
-from gateway.config import Config
+from gateway.config import Config, DataClass
 from gateway.errors import GatewayError
 from gateway.ledger import BudgetRefused, Ledger, Outcome, refusal_code
 from gateway.logs import request_id_var
@@ -147,7 +147,7 @@ class Gateway:
 
     def candidates(self, request: ChatRequest) -> list[str]:
         """The models that can take this request, in the order to try them."""
-        names = self.config.models_for(request.model, request.features)
+        names = self.config.models_for(request.model, request.features, "public")
         if names is None:
             raise GatewayError(
                 404, f"There is no model or route called '{request.model}'.",
@@ -173,13 +173,27 @@ class Gateway:
                 400, f"The output limit is {limit} tokens, but '{request.model}' allows {most}.",
                 code="invalid_value", param="max_tokens",
             )  # fmt: skip
-        ready = [n for n in roomy if self.config.models[n].provider in self.providers]
+        allowed = [n for n in roomy if self.config.may_receive(n, request.data_class)]
+        if not allowed:
+            providers = ", ".join(sorted({self.config.models[n].provider for n in roomy}))
+            raise GatewayError(
+                403,
+                f"This request is private, and {providers} may use what it is sent. "
+                "If the content is public, send the header 'X-Data-Class: public'.",
+                code="data_policy",
+                param="X-Data-Class",
+            )
+        ready = [n for n in allowed if self.config.models[n].provider in self.providers]
         if not ready:
             raise GatewayError(
                 503, f"No provider for '{request.model}' is set up on this gateway.",
                 code="no_provider_available", type_="server_error",
             )  # fmt: skip
         return ready
+
+    def _others_may_use_content(self, request: ChatRequest) -> bool:
+        names = self.config.models_for(request.model, request.features, "public") or ()
+        return not all(self.config.may_receive(n, "private") for n in names)
 
     async def chat(self, request: ChatRequest, key: ApiKey) -> Response:
         candidates = self.candidates(request)
@@ -191,6 +205,8 @@ class Gateway:
             return await self._complete(request, candidates, call)
         except ProviderError as exc:
             error = public_error(exc)
+            if request.data_class == "private" and self._others_may_use_content(request):
+                error.message += " Other providers were not tried, because this request is private."
             call.failed(error.code)
             await call.close(self.config)
             raise error from exc
@@ -211,6 +227,7 @@ class Gateway:
                     key_id=key.id,
                     asked_for=request.model,
                     stream=request.stream,
+                    data_class=request.data_class,
                     tokens=prompt + output,
                     cost_nusd=cost,
                     ttl_s=self.config.timeouts.reservation_s,
@@ -222,6 +239,7 @@ class Gateway:
     async def _first_success[T](
         self,
         names: list[str],
+        data_class: DataClass,
         call: Call,
         attempt: Callable[[OpenAIProvider, str, float], Awaitable[T]],
     ) -> tuple[str, T]:
@@ -231,6 +249,10 @@ class Gateway:
 
         async def one_try(name: str) -> T:
             model = self.config.models[name]
+            if not self.config.may_receive(name, data_class):
+                # `candidates` has already seen to this. It is checked again at the last moment
+                # because a mistake here cannot be taken back.
+                raise RuntimeError(f"private request about to be sent to {name}")
             reply_by = min(deadline, time.monotonic() + timeouts.total_s)
             return await attempt(self.providers[model.provider], model.id, reply_by)
 
@@ -252,7 +274,7 @@ class Gateway:
                 model_id, payload, connect_s=self.config.timeouts.connect_s, total_s=limit
             )
 
-        name, reply = await self._first_success(names, call, attempt)
+        name, reply = await self._first_success(names, request.data_class, call, attempt)
         self.health.succeeded(name)
         call.outcome.model = name
         call.tally.add(reply)
@@ -274,7 +296,7 @@ class Gateway:
                 raise
 
         # The HTTP status waits for real output, so an early failure is a real error status.
-        name, started = await self._first_success(names, call, attempt)
+        name, started = await self._first_success(names, request.data_class, call, attempt)
         call.outcome.model = name
         call.first_token()
         for chunk in started.held:  # counted now, in case the caller has already left

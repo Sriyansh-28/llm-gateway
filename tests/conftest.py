@@ -139,8 +139,9 @@ class Running:
             f"{self.url}/v1/chat/completions", json=body, headers=headers, timeout=10, **kwargs
         )
 
-    def ask(self, model: str = "auto", **extra) -> httpx.Response:
-        return self.post({"model": model, "messages": [{"role": "user", "content": "hi"}], **extra})
+    def ask(self, model: str = "auto", headers: dict | None = None, **extra) -> httpx.Response:
+        body = {"model": model, "messages": [{"role": "user", "content": "hi"}], **extra}
+        return self.post(body, headers=headers or {})
 
     def fake(self, provider: str) -> FakeTransport:
         return self.app.state.gateway.providers[provider].transport

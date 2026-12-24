@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.responses import Response
 
 from gateway.auth import ApiKey, KeyStore, Role
-from gateway.chat import MAX_BODY_BYTES, parse_chat
+from gateway.chat import MAX_BODY_BYTES, parse_chat, parse_data_class
 from gateway.errors import GatewayError
 from gateway.proxy import Gateway
 
@@ -63,7 +63,8 @@ async def _read_body(request: Request) -> bytes:
 @router.post("/v1/chat/completions")
 async def chat_completions(request: Request, key: Annotated[ApiKey, Depends(_caller)]) -> Response:
     gateway: Gateway = request.app.state.gateway
-    return await gateway.chat(parse_chat(await _read_body(request)), key)
+    data_class = parse_data_class(request.headers.getlist("x-data-class"))
+    return await gateway.chat(parse_chat(await _read_body(request), data_class), key)
 
 
 @router.get("/v1/models")

@@ -72,6 +72,7 @@ calls = Table(
     Column("key_id", BigInteger, ForeignKey("api_keys.id"), nullable=False),
     Column("asked_for", Text, nullable=False),  # the route or model the caller named
     Column("stream", Boolean, nullable=False),
+    Column("data_class", Text, nullable=False),
     Column("status", Text, nullable=False),
     Column("error_code", Text),
     Column("day", Date, nullable=False),
@@ -89,6 +90,7 @@ calls = Table(
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     Column("finished_at", DateTime(timezone=True)),
     CheckConstraint("status IN ('open', 'ok', 'error', 'disconnected', 'refused')", name="status"),
+    CheckConstraint("data_class IN ('private', 'public')", name="data_class"),
     Index("ix_calls_open", "key_id", "day", postgresql_where=text("status = 'open'")),
     Index("ix_calls_key_id_created_at", "key_id", "created_at"),
 )

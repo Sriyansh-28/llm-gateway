@@ -14,10 +14,16 @@ providers:
     base_url: https://api.groq.com/openai/v1
     api_key_env: GROQ_API_KEY
     max_tokens_field: max_completion_tokens
+    # Section 4.2: Groq may not train on inputs or outputs unless the customer allows it.
+    may_use_content: false
+    terms: { url: "https://console.groq.com/docs/legal/services-agreement", read_on: 2026-12-24 }
     requests_per_minute: 10 # and 100 a day, for each model
   openrouter:
     base_url: https://openrouter.ai/api/v1
     api_key_env: OPENROUTER_API_KEY
+    # Free models run on third-party hosts, and some of those may train on what they receive.
+    may_use_content: true
+    terms: { url: "https://openrouter.ai/docs/guides/privacy/logging", read_on: 2026-12-24 }
     requests_per_minute: 20 # and 50 a day, for all free models together
     limits_shared_by: provider
     # Without this, OpenRouter silently ignores settings the chosen host does not support.

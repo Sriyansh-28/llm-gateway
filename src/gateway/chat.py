@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from gateway.config import SETTINGS, Features
+from gateway.config import SETTINGS, DataClass, Features
 from gateway.errors import GatewayError
 
 MAX_BODY_BYTES = 1024 * 1024
@@ -68,6 +69,7 @@ class ChatRequest:
     stream: bool
     include_usage: bool
     max_tokens: int | None
+    data_class: DataClass
 
     @property
     def used(self) -> frozenset[str]:
@@ -87,7 +89,20 @@ class ChatRequest:
         }
 
 
-def parse_chat(raw: bytes) -> ChatRequest:
+def parse_data_class(headers: Sequence[str]) -> DataClass:
+    """X-Data-Class. A value that is not understood is an error, not a guess in either direction."""
+    values = {value.strip().lower() for value in headers}
+    if not values or values == {"private"}:
+        return "private"
+    if values == {"public"}:
+        return "public"
+    raise GatewayError(
+        400, "X-Data-Class must be 'private' or 'public'.", code="invalid_value",
+        param="X-Data-Class",
+    )  # fmt: skip
+
+
+def parse_chat(raw: bytes, data_class: DataClass = "private") -> ChatRequest:
     try:
         data = json.loads(raw)
     except ValueError as exc:
@@ -123,6 +138,7 @@ def parse_chat(raw: bytes) -> ChatRequest:
         stream=bool(body.stream),
         include_usage=bool(body.stream_options and body.stream_options.include_usage),
         max_tokens=body.max_completion_tokens or body.max_tokens,
+        data_class=data_class,
     )
 
 

@@ -158,7 +158,7 @@ def test_the_lock_holds_when_calls_reserve_at_the_same_instant(engine, keys):
         start.wait()
         try:
             ledger.open(
-                request_id="r", key_id=key_id, asked_for="auto", stream=False,
+                request_id="r", key_id=key_id, asked_for="auto", stream=False, data_class="private",
                 tokens=100, cost_nusd=0, ttl_s=60,
             )  # fmt: skip
         except BudgetRefused:
@@ -177,6 +177,7 @@ def test_closing_twice_charges_once(engine, keys):
         key_id=key_id,
         asked_for="auto",
         stream=False,
+        data_class="private",
         tokens=9,
         cost_nusd=9,
         ttl_s=9,
