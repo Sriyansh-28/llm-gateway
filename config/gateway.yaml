@@ -1,0 +1,71 @@
+# Providers, models and routing rules. The release gate compares this file with the released one.
+# Limits, prices and terms were read on 2026-12-24.
+
+default_max_tokens: 1024 # used when the caller sets no limit, and always sent to the provider
+
+timeouts:
+  connect_s: 5
+  first_token_s: 20
+  total_s: 90
+
+providers:
+  groq:
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+    max_tokens_field: max_completion_tokens
+    requests_per_minute: 10 # and 100 a day, for each model
+  openrouter:
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: OPENROUTER_API_KEY
+    requests_per_minute: 20 # and 50 a day, for all free models together
+    # Without this, OpenRouter silently ignores settings the chosen host does not support.
+    extra_body: { provider: { require_parameters: true } }
+  fake:
+    kind: fake
+
+# Prices are the provider's list price in dollars per million tokens. The free plans charge nothing;
+# cost limits count what the same calls would cost on the paid plan.
+models:
+  groq/gpt-oss-20b:
+    provider: groq
+    id: openai/gpt-oss-20b
+    context: 131072
+    max_output: 65536
+    price: { input: 0.17, output: 0.36 }
+    supports: &groq
+      [temperature, top_p, stop, seed, response_format, tools, tool_choice, parallel_tool_calls,
+       reasoning_effort, user]
+  groq/gpt-oss-120b:
+    provider: groq
+    id: openai/gpt-oss-120b
+    context: 131072
+    max_output: 65536
+    price: { input: 0.33, output: 0.71 }
+    supports: *groq
+  openrouter/gemma-4-31b:
+    provider: openrouter
+    id: google/gemma-4-31b-it:free
+    context: 262144
+    max_output: 32768
+    price: { input: 0, output: 0 }
+    supports: [temperature, top_p, seed, response_format, tools, tool_choice]
+  fake/echo:
+    provider: fake
+    id: echo
+    context: 8192
+    max_output: 1024
+    price: { input: 0, output: 0 }
+    supports: [temperature, top_p, stop, seed, user]
+    fake: { text: "This reply comes from the fake provider. No model was called." }
+
+# A caller asks for a route by name, or for one model by its full name, which turns fallback off.
+# Within a route the first rule that matches wins, and its models are tried in order.
+routes:
+  auto:
+    - models: [groq/gpt-oss-120b, groq/gpt-oss-20b, openrouter/gemma-4-31b]
+  shopping-extract:
+    - models: [groq/gpt-oss-20b, groq/gpt-oss-120b, openrouter/gemma-4-31b]
+  doc-qa:
+    - models: [groq/gpt-oss-20b, groq/gpt-oss-120b, openrouter/gemma-4-31b]
+  demo:
+    - models: [fake/echo]

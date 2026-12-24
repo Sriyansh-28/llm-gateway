@@ -1,0 +1,45 @@
+name: Record model replies
+
+# Free limits spread the recording over several days, so this carries on each day. Results go to the
+# `recordings` branch, and reach main through a pull request like any other change.
+on:
+  schedule:
+    - cron: "23 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: record
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Carry on from the last run
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git rev-parse --verify --quiet origin/recordings; then
+            git switch -c recordings origin/recordings
+            git merge --no-edit "origin/${{ github.event.repository.default_branch }}"
+          else
+            git switch -c recordings
+          fi
+      - run: uv sync --frozen --no-dev
+      - run: uv run --no-sync python -m gateway.evals.record | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      - name: Save what was recorded, even if a later model failed
+        if: always()
+        run: |
+          git add evals/recordings
+          git diff --cached --quiet || git commit -m "Record model replies"
+          git push origin recordings

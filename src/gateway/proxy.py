@@ -1,0 +1,273 @@
+"""One chat call, from the checked request to the reply."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+import uuid
+from collections.abc import AsyncGenerator, AsyncIterator
+from typing import Any
+
+import anyio
+from anyio import to_thread
+from fastapi.responses import JSONResponse
+from starlette.responses import Response
+
+from gateway import sse
+from gateway.auth import ApiKey
+from gateway.chat import ChatRequest
+from gateway.config import Config
+from gateway.errors import GatewayError
+from gateway.ledger import Ledger, Outcome
+from gateway.logs import request_id_var
+from gateway.providers.base import Failure, ProviderError
+from gateway.providers.fake import FakeTransport
+from gateway.providers.openai_api import OpenAIProvider
+from gateway.settings import secret_from_env
+from gateway.usage import Tally, has_output
+
+log = logging.getLogger("gateway.proxy")
+Json = dict[str, Any]
+
+
+def build_providers(config: Config) -> dict[str, OpenAIProvider]:
+    """Only providers that can be called: a real one without a key is left out."""
+    built = {}
+    for name, provider in config.providers.items():
+        transport = None
+        if provider.kind == "fake":
+            transport = FakeTransport(
+                {m.id: m.fake for m in config.models.values() if m.provider == name}
+            )
+        key = secret_from_env(provider.api_key_env) if provider.api_key_env else ""
+        if provider.kind == "openai" and not key:
+            log.warning("provider has no key", extra={"fields": {"provider": name}})
+            continue
+        built[name] = OpenAIProvider(
+            name,
+            provider.base_url,
+            key,
+            max_tokens_field=provider.max_tokens_field,
+            extra_body=provider.extra_body,
+            transport=transport,
+        )
+    return built
+
+
+def public_error(exc: ProviderError) -> GatewayError:
+    """What the caller is told. Only a complaint about their own request is passed on verbatim."""
+    if exc.failure is Failure.BAD_REQUEST:
+        return GatewayError(400, exc.message, code="provider_rejected_request")
+    if exc.failure in {Failure.RATE_LIMITED, Failure.QUOTA_USED_UP}:
+        wait = {"Retry-After": str(int(exc.retry_after) + 1)} if exc.retry_after else {}
+        return GatewayError(
+            429, "The provider's rate limit is used up. Try again later.",
+            code="rate_limit_exceeded", type_="rate_limit_error", headers=wait,
+        )  # fmt: skip
+    status = 504 if exc.failure.endswith("timeout") else 502
+    return GatewayError(
+        status, f"The provider failed: {exc.failure}.", code=exc.failure, type_="server_error"
+    )
+
+
+class Call:
+    """Follows one call so that it is always recorded, exactly once."""
+
+    def __init__(self, ledger: Ledger, call_id: uuid.UUID, tally: Tally) -> None:
+        self._ledger = ledger
+        self._id = call_id
+        self._started = time.perf_counter()
+        self._closed = False
+        self.tally = tally
+        self.outcome = Outcome()
+
+    def _ms(self) -> int:
+        return round((time.perf_counter() - self._started) * 1000)
+
+    def first_token(self) -> None:
+        self.outcome.first_token_ms = self._ms()
+
+    def failed(self, code: str) -> None:
+        self.outcome.status, self.outcome.error_code = "error", code
+
+    async def close(self, config: Config) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        out = self.outcome
+        out.total_ms = self._ms()
+        out.prompt_tokens, out.completion_tokens = self.tally.tokens()
+        out.usage_estimated = self.tally.estimated
+        if out.model:
+            price = config.models[out.model].price
+            out.cost_nusd = price.nusd(out.prompt_tokens, out.completion_tokens)
+        with anyio.CancelScope(shield=True):
+            await to_thread.run_sync(self._ledger.close, self._id, out)
+        log.info("call", extra={"fields": {"call_id": self._id, **vars(out)}})
+
+
+class Gateway:
+    def __init__(self, config: Config, ledger: Ledger) -> None:
+        self.config = config
+        self.ledger = ledger
+        self.providers = build_providers(config)
+
+    async def aclose(self) -> None:
+        for provider in self.providers.values():
+            await provider.aclose()
+
+    def candidates(self, request: ChatRequest) -> list[str]:
+        """The models that can take this request, in the order to try them."""
+        names = self.config.models_for(request.model, request.features)
+        if names is None:
+            raise GatewayError(
+                404, f"There is no model or route called '{request.model}'.",
+                code="model_not_found", param="model",
+            )  # fmt: skip
+        able = [n for n in names if request.used <= self.config.models[n].supports]
+        if not able:
+            # Report what the first choice lacks: that is the model the caller expected.
+            missing = sorted(request.used - self.config.models[names[0]].supports)
+            missing = missing or sorted(request.used)
+            raise GatewayError(
+                400,
+                f"No model on '{request.model}' supports this combination of settings. "
+                f"{names[0]} does not support: {', '.join(missing)}.",
+                code="unsupported_parameter",
+                param=missing[0],
+            )
+        limit = request.max_tokens or self.config.default_max_tokens
+        roomy = [n for n in able if limit <= self.config.models[n].max_output]
+        if not roomy:
+            most = max(self.config.models[n].max_output for n in able)
+            raise GatewayError(
+                400, f"The output limit is {limit} tokens, but '{request.model}' allows {most}.",
+                code="invalid_value", param="max_tokens",
+            )  # fmt: skip
+        ready = [n for n in roomy if self.config.models[n].provider in self.providers]
+        if not ready:
+            raise GatewayError(
+                503, f"No provider for '{request.model}' is set up on this gateway.",
+                code="no_provider_available", type_="server_error",
+            )  # fmt: skip
+        return ready
+
+    async def chat(self, request: ChatRequest, key: ApiKey) -> Response:
+        candidates = self.candidates(request)
+        call_id = await to_thread.run_sync(
+            lambda: self.ledger.open(
+                request_id=request_id_var.get() or "",
+                key_id=key.id,
+                asked_for=request.model,
+                stream=request.stream,
+            )
+        )
+        call = Call(self.ledger, call_id, Tally(request.messages))
+        try:
+            if request.stream:
+                return await self._stream(request, candidates, call)
+            return await self._complete(request, candidates, call)
+        except ProviderError as exc:
+            error = public_error(exc)
+            call.failed(error.code)
+            await call.close(self.config)
+            raise error from exc
+        except BaseException:
+            call.failed("internal_error")
+            await call.close(self.config)
+            raise
+
+    def _target(self, name: str) -> tuple[OpenAIProvider, str]:
+        model = self.config.models[name]
+        return self.providers[model.provider], model.id
+
+    async def _complete(self, request: ChatRequest, names: list[str], call: Call) -> Response:
+        name = names[0]
+        provider, model_id = self._target(name)
+        payload = request.payload(self.config.default_max_tokens)
+        reply = await provider.complete(model_id, payload, self.config.timeouts)
+        call.outcome.model = name
+        call.tally.add(reply)
+        call.outcome.status = "ok"
+        await call.close(self.config)
+        return JSONResponse({**reply, "model": name}, headers=self._headers(name))
+
+    async def _stream(self, request: ChatRequest, names: list[str], call: Call) -> Response:
+        name = names[0]
+        provider, model_id = self._target(name)
+        payload = request.payload(self.config.default_max_tokens)
+        deadline = time.monotonic() + self.config.timeouts.total_s
+        chunks = provider.stream(model_id, payload, self.config.timeouts)
+        # Wait for real output before answering, so an early failure gets a real HTTP status.
+        held = await _until_first_token(chunks, deadline)
+        call.outcome.model = name
+        call.first_token()
+
+        async def on_close() -> None:
+            await chunks.aclose()
+            await call.close(self.config)
+
+        return sse.EventStream(
+            self._relay(held, chunks, name, request, call, deadline),
+            on_close,
+            max_seconds=self.config.timeouts.total_s + 5,
+            headers=self._headers(name),
+        )
+
+    async def _relay(
+        self,
+        held: list[Json],
+        chunks: AsyncGenerator[Json],
+        name: str,
+        request: ChatRequest,
+        call: Call,
+        deadline: float,
+    ) -> AsyncIterator[bytes]:
+        def outgoing(chunk: Json) -> bytes | None:
+            call.tally.add(chunk)
+            chunk = {**chunk, "model": name}
+            if not request.include_usage:
+                # The gateway always asks for usage, but this caller did not.
+                chunk.pop("usage", None)
+                if not chunk.get("choices"):
+                    return None
+            return sse.event(chunk)
+
+        for early in held:
+            if data := outgoing(early):
+                yield data
+        try:
+            while chunk := await _next_before(chunks, deadline):
+                if data := outgoing(chunk):
+                    yield data
+        except ProviderError as exc:
+            # The caller already has part of this answer, so another model must not finish it.
+            error = public_error(exc)
+            call.failed(error.code)
+            yield sse.event(error.body())
+            return
+        call.outcome.status = "ok"
+        yield sse.DONE
+
+    @staticmethod
+    def _headers(name: str) -> dict[str, str]:
+        return {"X-Gateway-Model": name}
+
+
+async def _until_first_token(chunks: AsyncGenerator[Json], deadline: float) -> list[Json]:
+    held = []
+    while chunk := await _next_before(chunks, deadline):
+        held.append(chunk)
+        if has_output(chunk):
+            break
+    return held
+
+
+async def _next_before(chunks: AsyncGenerator[Json], deadline: float) -> Json | None:
+    """The next chunk, or None at the end."""
+    try:
+        async with asyncio.timeout(deadline - time.monotonic()):
+            return await anext(chunks, None)
+    except TimeoutError as exc:
+        raise ProviderError(Failure.TOTAL_TIMEOUT, "the reply took too long") from exc
