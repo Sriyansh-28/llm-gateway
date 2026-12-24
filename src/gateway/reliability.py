@@ -126,10 +126,17 @@ class Attempts:
     """The tries made for one request."""
 
     trail: list[dict[str, Any]] = field(default_factory=list)
+    _last_started: float = 0
 
     def note(self, name: str, result: str, started: float) -> None:
-        ms = round((time.monotonic() - started) * 1000)
-        self.trail.append({"model": name, "result": result, "ms": ms})
+        self._last_started = started
+        self.trail.append({"model": name})
+        self.end_last(result)
+
+    def end_last(self, result: str) -> None:
+        """A stream is noted at its first token, and again here when it really ends."""
+        ms = round((time.monotonic() - self._last_started) * 1000)
+        self.trail[-1].update(result=result, ms=ms)
 
 
 async def first_success[T](

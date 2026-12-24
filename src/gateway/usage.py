@@ -15,14 +15,19 @@ def estimate_tokens(text: str) -> int:
     return -(-len(text.encode()) // 4)
 
 
+def prompt_text(payload: Json) -> str:
+    """Everything in a request that the model reads, so that counts as prompt tokens."""
+    parts = {k: v for k, v in payload.items() if k in {"messages", "tools", "response_format"}}
+    return json.dumps(parts, ensure_ascii=False)
+
+
 def most_prompt_tokens(payload: Json) -> int:
     """More tokens than the prompt can be: a token is at least one byte of it.
 
     The allowance covers the text a provider wraps around the messages. Real counts are three to
     five times lower, but a tokenizer for every model would be needed to say how much.
     """
-    parts = {k: v for k, v in payload.items() if k in {"messages", "tools", "response_format"}}
-    return len(json.dumps(parts, ensure_ascii=False).encode()) + 256
+    return len(prompt_text(payload).encode()) + 256
 
 
 def has_output(chunk: Json) -> bool:
@@ -38,7 +43,7 @@ def has_output(chunk: Json) -> bool:
 class Tally:
     """What one reply used. A provider's own count wins over the estimate."""
 
-    messages: list[Json]
+    prompt: str  # from prompt_text
     _reported: tuple[int, int] | None = None
     _bytes: int = 0
     _pieces: int = 0
@@ -69,6 +74,6 @@ class Tally:
             return self._reported
         if not self._seen:
             return 0, 0
-        prompt = estimate_tokens(json.dumps(self.messages, ensure_ascii=False))
+        prompt = estimate_tokens(self.prompt)
         # A stream sends at least one token per piece, so the pieces are a floor.
         return prompt, max(self._pieces, -(-self._bytes // 4))

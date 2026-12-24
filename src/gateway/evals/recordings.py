@@ -52,6 +52,8 @@ def load(
     found = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         row = Recording(**json.loads(line))
+        if (row.provider, row.model_id) != (provider, model_id):
+            raise ValueError(f"{path.name} holds replies from another model: {row.model_id}")
         case = by_id.get(row.case_id)
         if not case or row.fingerprint != case.fingerprint:
             continue
