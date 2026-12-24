@@ -90,10 +90,11 @@ def settings(database_url: str) -> Settings:
 # Two fake providers that behave like real ones. "alpha" is tried first.
 TEST_CONFIG = """
 default_max_tokens: 50
-timeouts: { connect_s: 0.2, first_token_s: 0.4, total_s: 1.5 }
+timeouts: { connect_s: 0.2, first_token_s: 0.4, total_s: 1, request_s: 2.5 }
+retries: { backoff_s: 0.01, max_wait_s: 1, breaker_failures: 3, breaker_cooldown_s: 0.5 }
 providers:
   alpha: { kind: fake }
-  beta: { kind: fake }
+  beta: { kind: fake, limits_shared_by: provider }
 models:
   alpha/one: &model
     provider: alpha

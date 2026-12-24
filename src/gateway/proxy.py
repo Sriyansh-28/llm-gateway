@@ -6,7 +6,8 @@ import asyncio
 import logging
 import time
 import uuid
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
+from dataclasses import dataclass
 from typing import Any
 
 import anyio
@@ -24,6 +25,7 @@ from gateway.logs import request_id_var
 from gateway.providers.base import Failure, ProviderError
 from gateway.providers.fake import FakeTransport
 from gateway.providers.openai_api import OpenAIProvider
+from gateway.reliability import Attempts, Health, first_success
 from gateway.settings import secret_from_env
 from gateway.usage import Tally, has_output
 
@@ -60,10 +62,18 @@ def public_error(exc: ProviderError) -> GatewayError:
     if exc.failure is Failure.BAD_REQUEST:
         return GatewayError(400, exc.message, code="provider_rejected_request")
     if exc.failure in {Failure.RATE_LIMITED, Failure.QUOTA_USED_UP}:
-        wait = {"Retry-After": str(int(exc.retry_after) + 1)} if exc.retry_after else {}
+        headers = {"Retry-After": str(int(exc.retry_after) + 1)} if exc.retry_after else {}
+        message = "The provider's rate limit is reached. Try again shortly."
+        if exc.failure is Failure.QUOTA_USED_UP:
+            message = "The provider's quota for the day is used up."
+            headers["x-should-retry"] = "false"  # the OpenAI SDK would otherwise retry at once
         return GatewayError(
-            429, "The provider's rate limit is used up. Try again later.",
-            code="rate_limit_exceeded", type_="rate_limit_error", headers=wait,
+            429, message, code=exc.failure, type_="rate_limit_error", headers=headers
+        )
+    if exc.failure is Failure.CIRCUIT_OPEN:
+        return GatewayError(
+            503, "Every model for this request is failing. Try again shortly.",
+            code="no_provider_available", type_="server_error",
         )  # fmt: skip
     status = 504 if exc.failure.endswith("timeout") else 502
     return GatewayError(
@@ -81,6 +91,7 @@ class Call:
         self._closed = False
         self.tally = tally
         self.outcome = Outcome()
+        self.attempts = Attempts(self.outcome.attempts)
 
     def _ms(self) -> int:
         return round((time.perf_counter() - self._started) * 1000)
@@ -112,6 +123,7 @@ class Gateway:
         self.config = config
         self.ledger = ledger
         self.providers = build_providers(config)
+        self.health = Health(config)
 
     async def aclose(self) -> None:
         for provider in self.providers.values():
@@ -178,51 +190,84 @@ class Gateway:
             await call.close(self.config)
             raise
 
-    def _target(self, name: str) -> tuple[OpenAIProvider, str]:
-        model = self.config.models[name]
-        return self.providers[model.provider], model.id
+    async def _first_success[T](
+        self,
+        names: list[str],
+        call: Call,
+        attempt: Callable[[OpenAIProvider, str, float], Awaitable[T]],
+    ) -> tuple[str, T]:
+        """`attempt` gets the provider, its model ID and the time by which the reply must end."""
+        timeouts = self.config.timeouts
+        deadline = time.monotonic() + timeouts.request_s
+
+        async def one_try(name: str) -> T:
+            model = self.config.models[name]
+            reply_by = min(deadline, time.monotonic() + timeouts.total_s)
+            return await attempt(self.providers[model.provider], model.id, reply_by)
+
+        return await first_success(
+            names,
+            one_try,
+            health=self.health,
+            retries=self.config.retries,
+            deadline=deadline,
+            attempts=call.attempts,
+        )
 
     async def _complete(self, request: ChatRequest, names: list[str], call: Call) -> Response:
-        name = names[0]
-        provider, model_id = self._target(name)
         payload = request.payload(self.config.default_max_tokens)
-        reply = await provider.complete(model_id, payload, self.config.timeouts)
+
+        async def attempt(provider: OpenAIProvider, model_id: str, reply_by: float) -> Json:
+            limit = reply_by - time.monotonic()
+            return await provider.complete(
+                model_id, payload, connect_s=self.config.timeouts.connect_s, total_s=limit
+            )
+
+        name, reply = await self._first_success(names, call, attempt)
+        self.health.succeeded(name)
         call.outcome.model = name
         call.tally.add(reply)
         call.outcome.status = "ok"
         await call.close(self.config)
-        return JSONResponse({**reply, "model": name}, headers=self._headers(name))
+        return JSONResponse({**reply, "model": name}, headers=self._headers(name, call))
 
     async def _stream(self, request: ChatRequest, names: list[str], call: Call) -> Response:
-        name = names[0]
-        provider, model_id = self._target(name)
         payload = request.payload(self.config.default_max_tokens)
-        deadline = time.monotonic() + self.config.timeouts.total_s
-        chunks = provider.stream(model_id, payload, self.config.timeouts)
-        # Wait for real output before answering, so an early failure gets a real HTTP status.
-        held = await _until_first_token(chunks, deadline)
+        timeouts = self.config.timeouts
+
+        async def attempt(provider: OpenAIProvider, model_id: str, reply_by: float) -> _Started:
+            chunks = provider.stream(model_id, payload, connect_s=timeouts.connect_s)
+            token_by = min(reply_by, time.monotonic() + timeouts.first_token_s)
+            try:
+                return _Started(await _until_first_token(chunks, token_by), chunks, reply_by)
+            except BaseException:
+                await chunks.aclose()
+                raise
+
+        # The HTTP status waits for real output, so an early failure is a real error status.
+        name, started = await self._first_success(names, call, attempt)
         call.outcome.model = name
         call.first_token()
 
         async def on_close() -> None:
-            await chunks.aclose()
+            await started.chunks.aclose()
+            if call.outcome.status == "disconnected":
+                self.health.abandoned(name)
             await call.close(self.config)
 
         return sse.EventStream(
-            self._relay(held, chunks, name, request, call, deadline),
+            self._relay(started, name, request, call),
             on_close,
-            max_seconds=self.config.timeouts.total_s + 5,
-            headers=self._headers(name),
+            max_seconds=timeouts.total_s + 5,
+            headers=self._headers(name, call),
         )
 
     async def _relay(
         self,
-        held: list[Json],
-        chunks: AsyncGenerator[Json],
+        started: _Started,
         name: str,
         request: ChatRequest,
         call: Call,
-        deadline: float,
     ) -> AsyncIterator[bytes]:
         def outgoing(chunk: Json) -> bytes | None:
             call.tally.add(chunk)
@@ -234,40 +279,53 @@ class Gateway:
                     return None
             return sse.event(chunk)
 
-        for early in held:
+        for early in started.held:
             if data := outgoing(early):
                 yield data
         try:
-            while chunk := await _next_before(chunks, deadline):
+            while chunk := await _next_before(started.chunks, started.reply_by):
                 if data := outgoing(chunk):
                     yield data
         except ProviderError as exc:
             # The caller already has part of this answer, so another model must not finish it.
+            self.health.failed(name, exc)
             error = public_error(exc)
             call.failed(error.code)
             yield sse.event(error.body())
             return
+        self.health.succeeded(name)
         call.outcome.status = "ok"
         yield sse.DONE
 
     @staticmethod
-    def _headers(name: str) -> dict[str, str]:
-        return {"X-Gateway-Model": name}
+    def _headers(name: str, call: Call) -> dict[str, str]:
+        return {"X-Gateway-Model": name, "X-Gateway-Tries": str(len(call.outcome.attempts))}
 
 
-async def _until_first_token(chunks: AsyncGenerator[Json], deadline: float) -> list[Json]:
+@dataclass
+class _Started:
+    """A stream whose first token has arrived. Nothing has been sent to the caller yet."""
+
+    held: list[Json]
+    chunks: AsyncGenerator[Json]
+    reply_by: float
+
+
+async def _until_first_token(chunks: AsyncGenerator[Json], token_by: float) -> list[Json]:
     held = []
-    while chunk := await _next_before(chunks, deadline):
+    while chunk := await _next_before(chunks, token_by, Failure.FIRST_TOKEN_TIMEOUT):
         held.append(chunk)
         if has_output(chunk):
             break
     return held
 
 
-async def _next_before(chunks: AsyncGenerator[Json], deadline: float) -> Json | None:
+async def _next_before(
+    chunks: AsyncGenerator[Json], deadline: float, failure: Failure = Failure.TOTAL_TIMEOUT
+) -> Json | None:
     """The next chunk, or None at the end."""
     try:
         async with asyncio.timeout(deadline - time.monotonic()):
             return await anext(chunks, None)
     except TimeoutError as exc:
-        raise ProviderError(Failure.TOTAL_TIMEOUT, "the reply took too long") from exc
+        raise ProviderError(failure, "the reply took too long") from exc

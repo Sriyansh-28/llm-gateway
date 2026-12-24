@@ -46,8 +46,19 @@ class Strict(BaseModel):
 
 class Timeouts(Strict):
     connect_s: Seconds
-    first_token_s: Seconds
-    total_s: Seconds
+    first_token_s: Seconds  # streaming only: a whole reply gives no earlier sign of life
+    total_s: Seconds  # one reply from one model
+    request_s: Seconds  # everything, including retries and other models
+
+
+class Retries(Strict):
+    tries_per_model: int = Field(default=2, ge=1, le=5)
+    backoff_s: float = Field(default=0.25, ge=0)
+    backoff_max_s: float = Field(default=4, ge=0)
+    max_wait_s: float = Field(default=30, ge=0)  # the longest wait for a rate limit to pass
+    unknown_limit_wait_s: float = Field(default=5, gt=0)  # for a 429 that does not say
+    breaker_failures: int = Field(default=5, ge=1)
+    breaker_cooldown_s: float = Field(default=30, gt=0)
 
 
 class FakeReply(Strict):
@@ -73,6 +84,7 @@ class Provider(Strict):
     extra_body: dict[str, Any] = {}
     # The free plan's limit. Only the recorder paces itself by it; the gateway reacts to 429s.
     requests_per_minute: float = Field(default=60, gt=0)
+    limits_shared_by: Literal["model", "provider"] = "model"
 
     @model_validator(mode="after")
     def _real_providers_need_a_url_and_a_key(self) -> Provider:
@@ -151,6 +163,7 @@ class Features:
 class Config(Strict):
     default_max_tokens: int = Field(gt=0)
     timeouts: Timeouts
+    retries: Retries = Retries()
     providers: dict[str, Provider]
     models: dict[str, Model]
     routes: dict[str, tuple[Rule, ...]]

@@ -6,6 +6,8 @@ from pydantic import ValidationError
 
 from gateway.config import Features, Price, load_config, parse_config
 
+BETA = "beta: { kind: fake, limits_shared_by: provider }"
+
 
 def test_the_shipped_config_is_valid():
     config = load_config(Path("config/gateway.yaml"))
@@ -20,9 +22,9 @@ def test_the_shipped_config_is_valid():
         ("[temperature, seed", "[temprature, seed", "unknown settings"),
         ("- models: [alpha/one, beta/one]",
          "- { when: { max_input_chars: 5 }, models: [alpha/one] }", "must match everything"),
-        ("beta: { kind: fake }", "beta: { base_url: 'https://b.example', api_key_env: K }",
+        (BETA, "beta: { base_url: 'https://b.example', api_key_env: K }",
          "mixes fake and real"),
-        ("beta: { kind: fake }", "beta: { base_url: 'http://b.example', api_key_env: K }", "https"),
+        (BETA, "beta: { base_url: 'http://b.example', api_key_env: K }", "https"),
     ],
 )  # fmt: skip
 def test_mistakes_stop_the_app(old, new, message):

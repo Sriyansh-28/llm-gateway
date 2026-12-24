@@ -25,6 +25,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 
 metadata = MetaData(
     naming_convention={
@@ -65,6 +66,7 @@ calls = Table(
     Column("completion_tokens", BigInteger),
     Column("cost_nusd", BigInteger),  # billionths of a dollar, at list price
     Column("usage_estimated", Boolean),  # true when the provider reported no token counts
+    Column("attempts", JSONB),  # [{"model", "result", "ms"}], one per try
     Column("first_token_ms", Integer),
     Column("total_ms", Integer),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),

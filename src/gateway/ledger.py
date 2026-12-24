@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
-from typing import Literal
+from dataclasses import dataclass, field
+from typing import Any, Literal
 
 from sqlalchemy import Engine, func, insert, update
 
@@ -20,6 +20,7 @@ class Outcome:
     completion_tokens: int = 0
     cost_nusd: int = 0
     usage_estimated: bool = False
+    attempts: list[dict[str, Any]] = field(default_factory=list)
     first_token_ms: int | None = None
     total_ms: int | None = None
 
