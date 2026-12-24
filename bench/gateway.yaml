@@ -1,0 +1,18 @@
+# For scripts/bench.py: one provider, the fake one it runs on port 9100.
+default_max_tokens: 1024
+timeouts: { connect_s: 5, first_token_s: 20, total_s: 60, request_s: 100 }
+providers:
+  upstream:
+    base_url: http://127.0.0.1:9100/v1
+    api_key_env: BENCH_PROVIDER_KEY
+    may_use_content: false
+    terms: { url: "https://example.com/not-a-real-provider", read_on: 2026-12-24 }
+models:
+  bench:
+    provider: upstream
+    id: bench
+    context: 8192
+    max_output: 1024
+    price: { input: 1, output: 1 }
+    supports: [temperature]
+routes: {}

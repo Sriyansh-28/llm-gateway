@@ -1,0 +1,24 @@
+# Render blueprint: https://render.com/docs/blueprint-spec
+# Nothing here is secret. Render asks for the `sync: false` values when the blueprint is created.
+services:
+  - type: web
+    name: llm-gateway
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    autoDeployTrigger: checksPass
+    healthCheckPath: /healthz
+    envVars:
+      - key: ENV
+        value: production
+      - key: DATABASE_URL # Neon's direct connection string, not the pooled one
+        sync: false
+      - key: GATEWAY_SECRET # changing this revokes every key
+        generateValue: true
+      - key: GATEWAY_ADMIN_KEY
+        generateValue: true
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
