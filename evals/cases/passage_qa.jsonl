@@ -1,0 +1,80 @@
+{"id": "qa-001", "job": "doc-qa", "passage": "returns", "question": "How long does a Plus member have to return an item?", "answers": ["45 days", "forty five days"], "reviewed": false}
+{"id": "qa-002", "job": "doc-qa", "passage": "returns", "question": "What kind of product cannot be returned once opened?", "answers": ["software"], "reviewed": false}
+{"id": "qa-003", "job": "doc-qa", "passage": "returns", "question": "How much is return postage for an undamaged item?", "answers": ["99"], "reviewed": false}
+{"id": "qa-004", "job": "doc-qa", "passage": "returns", "question": "Which courier company handles returns?", "answers": [], "reviewed": false}
+{"id": "qa-005", "job": "doc-qa", "passage": "lease", "question": "From which day of the month does the late fee apply?", "answers": ["eighth", "8th", "8"], "reviewed": false}
+{"id": "qa-006", "job": "doc-qa", "passage": "lease", "question": "How much is the deposit in rupees?", "answers": ["37000"], "reviewed": false}
+{"id": "qa-007", "job": "doc-qa", "passage": "lease", "question": "How much notice is needed to end the agreement?", "answers": ["one month", "1 month", "one months", "1 months"], "reviewed": false}
+{"id": "qa-008", "job": "doc-qa", "passage": "lease", "question": "Are pets allowed in the flat?", "answers": [], "reviewed": false}
+{"id": "qa-009", "job": "doc-qa", "passage": "router", "question": "What does a red light mean?", "answers": ["unplugged", "cable is unplugged", "cable unplugged"], "reviewed": false}
+{"id": "qa-010", "job": "doc-qa", "passage": "router", "question": "How long should the reset button be held?", "answers": ["ten seconds", "10 seconds", "10"], "reviewed": false}
+{"id": "qa-011", "job": "doc-qa", "passage": "router", "question": "What colour is the light when the router is online?", "answers": ["blue"], "reviewed": false}
+{"id": "qa-012", "job": "doc-qa", "passage": "router", "question": "What is the default admin password?", "answers": [], "reviewed": false}
+{"id": "qa-013", "job": "doc-qa", "passage": "trek", "question": "How far is Dev Meadow from the start?", "answers": ["9 kilometres", "9 km", "9 kilometers", "nine kilometres", "9"], "reviewed": false}
+{"id": "qa-014", "job": "doc-qa", "passage": "trek", "question": "How far into the walk is the last reliable water?", "answers": ["6 kilometres", "6 km", "6 kilometers", "six kilometres", "6"], "reviewed": false}
+{"id": "qa-015", "job": "doc-qa", "passage": "trek", "question": "How long is the walk from Dev Meadow to the lake?", "answers": ["5 kilometres", "5 km", "5 kilometers", "five kilometres", "5"], "reviewed": false}
+{"id": "qa-016", "job": "doc-qa", "passage": "trek", "question": "What does a permit cost?", "answers": [], "reviewed": false}
+{"id": "qa-017", "job": "doc-qa", "passage": "release", "question": "Which Android version does 4.2 need at minimum?", "answers": ["android 11", "11"], "reviewed": false}
+{"id": "qa-018", "job": "doc-qa", "passage": "release", "question": "Which version introduced the import wizard?", "answers": ["4.0"], "reviewed": false}
+{"id": "qa-019", "job": "doc-qa", "passage": "release", "question": "What caused the battery to drain?", "answers": ["sync", "syncing", "a bug during sync", "during sync"], "reviewed": false}
+{"id": "qa-020", "job": "doc-qa", "passage": "release", "question": "When will version 4.3 be released?", "answers": [], "reviewed": false}
+{"id": "qa-021", "job": "doc-qa", "passage": "library", "question": "How many books can a member of staff borrow?", "answers": ["twelve", "12"], "reviewed": false}
+{"id": "qa-022", "job": "doc-qa", "passage": "library", "question": "When does the library normally close?", "answers": ["9 pm", "9pm", "nine pm"], "reviewed": false}
+{"id": "qa-023", "job": "doc-qa", "passage": "library", "question": "What stops a book from being renewed?", "answers": ["reserved", "reservation", "reserved it"], "reviewed": false}
+{"id": "qa-024", "job": "doc-qa", "passage": "library", "question": "On which floor are the reference books?", "answers": [], "reviewed": false}
+{"id": "qa-025", "job": "doc-qa", "passage": "recipe", "question": "How long do the chickpeas take without a pressure cooker?", "answers": ["90 minutes", "90 min", "ninety minutes", "90"], "reviewed": false}
+{"id": "qa-026", "job": "doc-qa", "passage": "recipe", "question": "How many people does the dish serve?", "answers": ["four", "4"], "reviewed": false}
+{"id": "qa-027", "job": "doc-qa", "passage": "recipe", "question": "How many onions are used?", "answers": ["two", "2"], "reviewed": false}
+{"id": "qa-028", "job": "doc-qa", "passage": "recipe", "question": "How many calories are in one serving?", "answers": [], "reviewed": false}
+{"id": "qa-029", "job": "doc-qa", "passage": "insurance", "question": "What extra document does a theft claim need?", "answers": ["police report"], "reviewed": false}
+{"id": "qa-030", "job": "doc-qa", "passage": "insurance", "question": "What is the excess on each claim?", "answers": ["1500"], "reviewed": false}
+{"id": "qa-031", "job": "doc-qa", "passage": "insurance", "question": "Within how many hours must a claim be reported?", "answers": ["48 hours", "48", "forty eight"], "reviewed": false}
+{"id": "qa-032", "job": "doc-qa", "passage": "insurance", "question": "What is the monthly premium?", "answers": [], "reviewed": false}
+{"id": "qa-033", "job": "doc-qa", "passage": "bridge", "question": "In what year did trains stop using the bridge?", "answers": ["1978"], "reviewed": false}
+{"id": "qa-034", "job": "doc-qa", "passage": "bridge", "question": "Where did the steel come from?", "answers": ["jamshedpur"], "reviewed": false}
+{"id": "qa-035", "job": "doc-qa", "passage": "bridge", "question": "What is the bridge used for now?", "answers": ["footpath", "foot path", "walking", "pedestrian", "pedestrians"], "reviewed": false}
+{"id": "qa-036", "job": "doc-qa", "passage": "bridge", "question": "Who designed the bridge?", "answers": [], "reviewed": false}
+{"id": "qa-037", "job": "doc-qa", "passage": "onboarding", "question": "Who should a new joiner ask everyday questions?", "answers": ["buddy"], "reviewed": false}
+{"id": "qa-038", "job": "doc-qa", "passage": "onboarding", "question": "How long is probation for sales staff?", "answers": ["six months", "6 months"], "reviewed": false}
+{"id": "qa-039", "job": "doc-qa", "passage": "onboarding", "question": "When does a new joiner get building access?", "answers": ["day two", "day 2", "second day", "2nd day"], "reviewed": false}
+{"id": "qa-040", "job": "doc-qa", "passage": "onboarding", "question": "How many days of leave do new joiners get?", "answers": [], "reviewed": false}
+{"id": "qa-041", "job": "doc-qa", "passage": "battery", "question": "How many hours of light does it give on high?", "answers": ["6 hours", "six hours", "6"], "reviewed": false}
+{"id": "qa-042", "job": "doc-qa", "passage": "battery", "question": "How should the pack be stored?", "answers": ["half charged", "half charge", "50"], "reviewed": false}
+{"id": "qa-043", "job": "doc-qa", "passage": "battery", "question": "How long does the first charge take?", "answers": ["four hours", "4 hours", "4"], "reviewed": false}
+{"id": "qa-044", "job": "doc-qa", "passage": "battery", "question": "How much does the pack weigh?", "answers": [], "reviewed": false}
+{"id": "qa-045", "job": "doc-qa", "passage": "election", "question": "How many seats are for hostel residents?", "answers": ["two", "2"], "reviewed": false}
+{"id": "qa-046", "job": "doc-qa", "passage": "election", "question": "What happens in a tie?", "answers": ["repeated", "repeat", "revote", "re vote", "another vote", "vote again", "second vote", "runoff", "run off"], "reviewed": false}
+{"id": "qa-047", "job": "doc-qa", "passage": "election", "question": "How many signatures does a candidate need?", "answers": ["twenty", "20"], "reviewed": false}
+{"id": "qa-048", "job": "doc-qa", "passage": "election", "question": "Who won last year's election?", "answers": [], "reviewed": false}
+{"id": "qa-049", "job": "doc-qa", "passage": "plant", "question": "What do yellow leaves mean?", "answers": ["too much water", "overwatering", "over watering", "overwatered"], "reviewed": false}
+{"id": "qa-050", "job": "doc-qa", "passage": "plant", "question": "How often should it be watered in winter?", "answers": ["ten days", "10 days"], "reviewed": false}
+{"id": "qa-051", "job": "doc-qa", "passage": "plant", "question": "In which season should it be repotted?", "answers": ["spring"], "reviewed": false}
+{"id": "qa-052", "job": "doc-qa", "passage": "plant", "question": "Is this fern poisonous to cats?", "answers": [], "reviewed": false}
+{"id": "qa-053", "job": "doc-qa", "passage": "ferry", "question": "When is the last boat back on a Saturday?", "answers": ["9 00 pm", "9 pm", "9pm", "9 00pm", "21 00"], "reviewed": false}
+{"id": "qa-054", "job": "doc-qa", "passage": "ferry", "question": "What does it cost to take a motorbike?", "answers": ["60"], "reviewed": false}
+{"id": "qa-055", "job": "doc-qa", "passage": "ferry", "question": "How can passengers pay?", "answers": ["cash"], "reviewed": false}
+{"id": "qa-056", "job": "doc-qa", "passage": "ferry", "question": "How many passengers can the ferry carry?", "answers": [], "reviewed": false}
+{"id": "qa-057", "job": "doc-qa", "passage": "experiment", "question": "Which group had thicker stems?", "answers": ["blue"], "reviewed": false}
+{"id": "qa-058", "job": "doc-qa", "passage": "experiment", "question": "How many red-light seedlings survived?", "answers": ["52", "fifty two"], "reviewed": false}
+{"id": "qa-059", "job": "doc-qa", "passage": "experiment", "question": "What was the average height under blue light?", "answers": ["9 8 cm", "9 8", "9 8cm", "9 8 centimetres", "9 8 centimeters"], "reviewed": false}
+{"id": "qa-060", "job": "doc-qa", "passage": "experiment", "question": "What species were the seedlings?", "answers": [], "reviewed": false}
+{"id": "qa-061", "job": "doc-qa", "passage": "parking", "question": "What do you pay if you lose your ticket?", "answers": ["300"], "reviewed": false}
+{"id": "qa-062", "job": "doc-qa", "passage": "parking", "question": "What is the hourly rate for an electric car while it charges?", "answers": ["20"], "reviewed": false}
+{"id": "qa-063", "job": "doc-qa", "passage": "parking", "question": "When does the car park reopen?", "answers": ["5 am", "5am", "5 00 am", "five am"], "reviewed": false}
+{"id": "qa-064", "job": "doc-qa", "passage": "parking", "question": "How many parking spaces are there?", "answers": [], "reviewed": false}
+{"id": "qa-065", "job": "doc-qa", "passage": "museum", "question": "On which day is the coin room closed, apart from the museum's closing day?", "answers": ["tuesday", "tuesdays"], "reviewed": false}
+{"id": "qa-066", "job": "doc-qa", "passage": "museum", "question": "What is the oldest object?", "answers": ["clay seal", "seal"], "reviewed": false}
+{"id": "qa-067", "job": "doc-qa", "passage": "museum", "question": "In which language is the 2 pm tour?", "answers": ["hindi"], "reviewed": false}
+{"id": "qa-068", "job": "doc-qa", "passage": "museum", "question": "How much is an entry ticket?", "answers": [], "reviewed": false}
+{"id": "qa-069", "job": "doc-qa", "passage": "api", "question": "What is the largest page size?", "answers": ["200"], "reviewed": false}
+{"id": "qa-070", "job": "doc-qa", "passage": "api", "question": "Which status code means the rate limit was passed?", "answers": ["429"], "reviewed": false}
+{"id": "qa-071", "job": "doc-qa", "passage": "api", "question": "How long does a token last before it needs refreshing?", "answers": ["60 minutes", "60 min", "one hour", "1 hour", "an hour"], "reviewed": false}
+{"id": "qa-072", "job": "doc-qa", "passage": "api", "question": "Which programming languages have an official SDK?", "answers": [], "reviewed": false}
+{"id": "qa-073", "job": "doc-qa", "passage": "marathon", "question": "When does the half marathon start?", "answers": ["6 45 am", "6 45", "6 45am"], "reviewed": false}
+{"id": "qa-074", "job": "doc-qa", "passage": "marathon", "question": "On what day is the race?", "answers": ["sunday"], "reviewed": false}
+{"id": "qa-075", "job": "doc-qa", "passage": "marathon", "question": "How far apart are the water stations?", "answers": ["2 5 kilometres", "2 5 km", "2 5 kilometers", "2 5km", "2 5"], "reviewed": false}
+{"id": "qa-076", "job": "doc-qa", "passage": "marathon", "question": "What is the prize for the winner?", "answers": [], "reviewed": false}
+{"id": "qa-077", "job": "doc-qa", "passage": "warranty", "question": "How long is the motor covered?", "answers": ["ten years", "10 years"], "reviewed": false}
+{"id": "qa-078", "job": "doc-qa", "passage": "warranty", "question": "From which date does the warranty run?", "answers": ["purchase"], "reviewed": false}
+{"id": "qa-079", "job": "doc-qa", "passage": "warranty", "question": "Name one part that is not covered.", "answers": ["rubber seals", "seals", "filters", "rubber seal", "filter"], "reviewed": false}
+{"id": "qa-080", "job": "doc-qa", "passage": "warranty", "question": "What is the phone number for repairs?", "answers": [], "reviewed": false}

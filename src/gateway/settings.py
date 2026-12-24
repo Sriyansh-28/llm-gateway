@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Literal
 
+from dotenv import dotenv_values
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -54,3 +56,8 @@ class Settings(BaseSettings):
             if url.startswith(prefix):
                 return "postgresql+psycopg://" + url.removeprefix(prefix)
         raise ValueError("DATABASE_URL must be a Postgres URL")
+
+
+def secret_from_env(name: str) -> str:
+    """A provider key. The routing config names the variable, so it is not a field above."""
+    return os.environ.get(name) or dotenv_values(".env").get(name) or ""
