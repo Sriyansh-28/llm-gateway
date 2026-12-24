@@ -9,13 +9,16 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
-from sqlalchemy import Engine, func, select, update
+from sqlalchemy import Engine, bindparam, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from gateway.db import api_keys
 
 Role = Literal["admin", "caller"]
 BOOTSTRAP = "bootstrap"
+_ACTIVE_KEY = select(api_keys.c.id, api_keys.c.name, api_keys.c.role).where(
+    api_keys.c.key_hash == bindparam("hashed"), api_keys.c.revoked_at.is_(None)
+)
 
 
 @dataclass(frozen=True)
@@ -68,11 +71,8 @@ class KeyStore:
             return key_id.scalar_one(), key
 
     def find(self, key: str) -> ApiKey | None:
-        query = select(api_keys.c.id, api_keys.c.name, api_keys.c.role).where(
-            api_keys.c.key_hash == self._hash(key), api_keys.c.revoked_at.is_(None)
-        )
         with self._engine.connect() as conn:
-            row = conn.execute(query).one_or_none()
+            row = conn.execute(_ACTIVE_KEY, {"hashed": self._hash(key)}).one_or_none()
         return ApiKey(row.id, row.name, row.role) if row else None
 
     def list(self) -> list[KeyInfo]:

@@ -54,7 +54,7 @@ ignore = ["S311", "ASYNC109"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S"]
-"scripts/*" = ["S"]
+"scripts/*" = ["S", "ASYNC210"]
 
 [tool.mypy]
 python_version = "3.12"
