@@ -15,6 +15,16 @@ def estimate_tokens(text: str) -> int:
     return -(-len(text.encode()) // 4)
 
 
+def most_prompt_tokens(payload: Json) -> int:
+    """More tokens than the prompt can be: a token is at least one byte of it.
+
+    The allowance covers the text a provider wraps around the messages. Real counts are three to
+    five times lower, but a tokenizer for every model would be needed to say how much.
+    """
+    parts = {k: v for k, v in payload.items() if k in {"messages", "tools", "response_format"}}
+    return len(json.dumps(parts, ensure_ascii=False).encode()) + 256
+
+
 def has_output(chunk: Json) -> bool:
     """Does this chunk carry anything generated? The opening role-only chunk does not."""
     for choice in chunk.get("choices") or []:

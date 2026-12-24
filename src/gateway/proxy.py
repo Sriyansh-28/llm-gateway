@@ -20,14 +20,14 @@ from gateway.auth import ApiKey
 from gateway.chat import ChatRequest
 from gateway.config import Config
 from gateway.errors import GatewayError
-from gateway.ledger import Ledger, Outcome
+from gateway.ledger import BudgetRefused, Ledger, Outcome, refusal_code
 from gateway.logs import request_id_var
 from gateway.providers.base import Failure, ProviderError
 from gateway.providers.fake import FakeTransport
 from gateway.providers.openai_api import OpenAIProvider
 from gateway.reliability import Attempts, Health, first_success
 from gateway.settings import secret_from_env
-from gateway.usage import Tally, has_output
+from gateway.usage import Tally, has_output, most_prompt_tokens
 
 log = logging.getLogger("gateway.proxy")
 Json = dict[str, Any]
@@ -81,6 +81,22 @@ def public_error(exc: ProviderError) -> GatewayError:
     )
 
 
+def _budget_error(refused: BudgetRefused) -> GatewayError:
+    def show(amount: int) -> str:
+        return f"${amount / 1e9:.6f}" if refused.unit == "cost" else str(amount)
+
+    message = (
+        f"This key's daily {refused.unit} limit is {show(refused.limit)}. "
+        f"{show(refused.used)} is used, {show(refused.held)} is held by calls in progress, "
+        f"and this call could need {show(refused.needed)}."
+    )
+    # When the budget is only held, trying again soon can work. Otherwise it cannot before tomorrow.
+    headers = {"Retry-After": "2"} if refused.only_held else {"x-should-retry": "false"}
+    return GatewayError(
+        429, message, code=refusal_code(refused), type_="insufficient_quota", headers=headers
+    )
+
+
 class Call:
     """Follows one call so that it is always recorded, exactly once."""
 
@@ -114,7 +130,7 @@ class Call:
             price = config.models[out.model].price
             out.cost_nusd = price.nusd(out.prompt_tokens, out.completion_tokens)
         with anyio.CancelScope(shield=True):
-            await to_thread.run_sync(self._ledger.close, self._id, out)
+            await to_thread.run_sync(self._ledger.close_or_log, self._id, out)
         log.info("call", extra={"fields": {"call_id": self._id, **vars(out)}})
 
 
@@ -167,14 +183,7 @@ class Gateway:
 
     async def chat(self, request: ChatRequest, key: ApiKey) -> Response:
         candidates = self.candidates(request)
-        call_id = await to_thread.run_sync(
-            lambda: self.ledger.open(
-                request_id=request_id_var.get() or "",
-                key_id=key.id,
-                asked_for=request.model,
-                stream=request.stream,
-            )
-        )
+        call_id = await self._reserve(request, candidates, key)
         call = Call(self.ledger, call_id, Tally(request.messages))
         try:
             if request.stream:
@@ -189,6 +198,26 @@ class Gateway:
             call.failed("internal_error")
             await call.close(self.config)
             raise
+
+    async def _reserve(self, request: ChatRequest, names: list[str], key: ApiKey) -> uuid.UUID:
+        """Reserve the most this call could use, at the price of its dearest candidate."""
+        prompt = most_prompt_tokens(request.payload(self.config.default_max_tokens))
+        output = request.max_tokens or self.config.default_max_tokens
+        cost = max(self.config.models[n].price.nusd(prompt, output) for n in names)
+        try:
+            return await to_thread.run_sync(
+                lambda: self.ledger.open(
+                    request_id=request_id_var.get() or "",
+                    key_id=key.id,
+                    asked_for=request.model,
+                    stream=request.stream,
+                    tokens=prompt + output,
+                    cost_nusd=cost,
+                    ttl_s=self.config.timeouts.reservation_s,
+                )
+            )
+        except BudgetRefused as refused:
+            raise _budget_error(refused) from refused
 
     async def _first_success[T](
         self,
@@ -248,6 +277,8 @@ class Gateway:
         name, started = await self._first_success(names, call, attempt)
         call.outcome.model = name
         call.first_token()
+        for chunk in started.held:  # counted now, in case the caller has already left
+            call.tally.add(chunk)
 
         async def on_close() -> None:
             await started.chunks.aclose()
@@ -270,7 +301,6 @@ class Gateway:
         call: Call,
     ) -> AsyncIterator[bytes]:
         def outgoing(chunk: Json) -> bytes | None:
-            call.tally.add(chunk)
             chunk = {**chunk, "model": name}
             if not request.include_usage:
                 # The gateway always asks for usage, but this caller did not.
@@ -284,6 +314,7 @@ class Gateway:
                 yield data
         try:
             while chunk := await _next_before(started.chunks, started.reply_by):
+                call.tally.add(chunk)
                 if data := outgoing(chunk):
                     yield data
         except ProviderError as exc:

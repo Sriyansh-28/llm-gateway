@@ -54,3 +54,13 @@ def test_changing_the_bootstrap_key_revokes_the_old_one(keys):
     assert keys.find("b" * 32).role == "admin"
     keys.sync_bootstrap_admin("a" * 32)
     assert keys.find("a" * 32).role == "admin"
+
+
+def test_a_key_can_be_made_with_limits(gateway, keys):
+    admin = as_key(gateway, keys.create("boss", "admin")[1])
+    limits = {"daily_tokens": 5000, "daily_cost_usd": "0.25"}
+    made = admin.post("/admin/keys", json={"name": "app", **limits})
+    assert made.status_code == 201
+    listed = admin.get("/admin/keys").json()[-1]
+    assert (listed["daily_tokens"], listed["daily_cost_nusd"]) == (5000, 250_000_000)
+    assert admin.post("/admin/keys", json={"name": "x", "daily_tokens": -1}).status_code == 400

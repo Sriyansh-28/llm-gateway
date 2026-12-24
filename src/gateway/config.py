@@ -49,6 +49,13 @@ class Timeouts(Strict):
     first_token_s: Seconds  # streaming only: a whole reply gives no earlier sign of life
     total_s: Seconds  # one reply from one model
     request_s: Seconds  # everything, including retries and other models
+    # A reservation outlives the longest possible call by this much. If one expired while its call
+    # was still running, its budget could be spent twice.
+    reservation_margin_s: Seconds = 30
+
+    @property
+    def reservation_s(self) -> float:
+        return self.request_s + self.total_s + self.reservation_margin_s
 
 
 class Retries(Strict):

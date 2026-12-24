@@ -9,6 +9,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
+from starlette.requests import ClientDisconnect
 
 log = logging.getLogger("gateway.errors")
 
@@ -57,6 +58,11 @@ def install_error_handlers(app: FastAPI) -> None:
         where = ".".join(str(part) for part in first["loc"] if part != "body") or None
         message = f"{where}: {first['msg']}" if where else first["msg"]
         return GatewayError(400, message, code="invalid_value", param=where).response()
+
+    @app.exception_handler(ClientDisconnect)
+    async def _left(_: Request, __: ClientDisconnect) -> JSONResponse:
+        # Nobody is there to read this. It only keeps a normal event out of the error log.
+        return GatewayError(400, "The caller left.", code="caller_left").response()
 
     @app.exception_handler(HTTPException)
     async def _http(_: Request, exc: HTTPException) -> JSONResponse:

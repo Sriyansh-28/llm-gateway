@@ -33,6 +33,8 @@ class KeyInfo:
     role: Role
     created_at: datetime
     revoked_at: datetime | None
+    daily_tokens: int | None
+    daily_cost_nusd: int | None
 
 
 class KeyStore:
@@ -44,10 +46,23 @@ class KeyStore:
         # The keys are 256 random bits, so a slow password hash would add delay and no safety.
         return hmac.new(self._secret, key.encode(), hashlib.sha256).hexdigest()
 
-    def create(self, name: str, role: Role) -> tuple[int, str]:
+    def create(
+        self,
+        name: str,
+        role: Role,
+        daily_tokens: int | None = None,
+        daily_cost_nusd: int | None = None,
+    ) -> tuple[int, str]:
         """Returns the key itself. This is the only time anyone sees it."""
         key = "gw_" + secrets.token_urlsafe(32)
-        values = {"name": name, "prefix": key[:8], "key_hash": self._hash(key), "role": role}
+        values = {
+            "name": name,
+            "prefix": key[:8],
+            "key_hash": self._hash(key),
+            "role": role,
+            "daily_tokens": daily_tokens,
+            "daily_cost_nusd": daily_cost_nusd,
+        }
         with self._engine.begin() as conn:
             key_id = conn.execute(insert(api_keys).values(values).returning(api_keys.c.id))
             return key_id.scalar_one(), key
