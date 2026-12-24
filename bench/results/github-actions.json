@@ -1,0 +1,68 @@
+{
+  "date": "2026-12-24",
+  "hardware": "a GitHub Actions runner (4 cores, AMD EPYC 7763 64-Core Processor), with the gateway limited to 1 CPU and 512 MB, and Postgres, the fake provider and the callers on the same machine",
+  "provider_delay_ms": 200.0,
+  "seconds_per_row": 5.0,
+  "rows": [
+    {
+      "measured": "whole reply",
+      "callers": 1,
+      "calls": 24,
+      "calls_per_second": 4.8,
+      "direct_p50_ms": 202.4,
+      "gateway_p50_ms": 211.2,
+      "direct_p95_ms": 203.3,
+      "gateway_p95_ms": 212.0
+    },
+    {
+      "measured": "whole reply",
+      "callers": 10,
+      "calls": 240,
+      "calls_per_second": 48.0,
+      "direct_p50_ms": 203.4,
+      "gateway_p50_ms": 212.3,
+      "direct_p95_ms": 207.6,
+      "gateway_p95_ms": 235.2
+    },
+    {
+      "measured": "whole reply",
+      "callers": 50,
+      "calls": 488,
+      "calls_per_second": 97.6,
+      "direct_p50_ms": 202.1,
+      "gateway_p50_ms": 521.7,
+      "direct_p95_ms": 205.1,
+      "gateway_p95_ms": 651.8
+    },
+    {
+      "measured": "first token",
+      "callers": 1,
+      "calls": 24,
+      "calls_per_second": 4.8,
+      "direct_p50_ms": 202.2,
+      "gateway_p50_ms": 211.5,
+      "direct_p95_ms": 203.1,
+      "gateway_p95_ms": 212.4
+    },
+    {
+      "measured": "first token",
+      "callers": 10,
+      "calls": 201,
+      "calls_per_second": 40.2,
+      "direct_p50_ms": 202.2,
+      "gateway_p50_ms": 251.1,
+      "direct_p95_ms": 210.6,
+      "gateway_p95_ms": 283.2
+    },
+    {
+      "measured": "first token",
+      "callers": 50,
+      "calls": 392,
+      "calls_per_second": 78.4,
+      "direct_p50_ms": 201.8,
+      "gateway_p50_ms": 667.0,
+      "direct_p95_ms": 204.1,
+      "gateway_p95_ms": 862.2
+    }
+  ]
+}

@@ -153,7 +153,7 @@ class Gateway:
                 404, f"There is no model or route called '{request.model}'.",
                 code="model_not_found", param="model",
             )  # fmt: skip
-        able = [n for n in names if request.used <= self.config.models[n].supports]
+        able = [n for n in names if self.config.can_serve(n, request.used, max_tokens=1)]
         if not able:
             # Report what the first choice lacks: that is the model the caller expected.
             missing = sorted(request.used - self.config.models[names[0]].supports)
@@ -166,7 +166,7 @@ class Gateway:
                 param=missing[0],
             )
         limit = request.max_tokens or self.config.default_max_tokens
-        roomy = [n for n in able if limit <= self.config.models[n].max_output]
+        roomy = [n for n in able if self.config.can_serve(n, request.used, limit)]
         if not roomy:
             most = max(self.config.models[n].max_output for n in able)
             raise GatewayError(

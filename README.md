@@ -58,8 +58,19 @@ Known limits:
 A fake provider waits a fixed 200 ms. The same calls go to it directly and through the gateway, and the table shows the difference. Each row runs for 5 seconds.
 
 <!-- bench:start -->
+Measured on 2026-12-24, on a GitHub Actions runner (4 cores, AMD EPYC 7763 64-Core Processor), with the gateway limited to 1 CPU and 512 MB, and Postgres, the fake provider and the callers on the same machine.
 
+| Measured | Callers at once | Calls a second | Added, median | Added, 95th percentile |
+|---|---|---|---|---|
+| whole reply | 1 | 4.8 | 8.8 ms | 8.7 ms |
+| whole reply | 10 | 48.0 | 8.9 ms | 27.6 ms |
+| whole reply | 50 | 97.6 | 319.6 ms | 446.7 ms |
+| first token | 1 | 4.8 | 9.3 ms | 9.3 ms |
+| first token | 10 | 40.2 | 48.9 ms | 72.6 ms |
+| first token | 50 | 78.4 | 465.2 ms | 658.1 ms |
 <!-- bench:end -->
+
+With 50 callers at once, calls queue inside the gateway: on this setup it handles fewer than 100 a second. All calls use one key, and calls on the same key take turns to reserve their budget. Render's free plan has a tenth of a CPU, so it will be slower there; that is not measured yet.
 
 Rerun it with the [load test workflow](.github/workflows/bench.yml), or by following [scripts/bench.py](scripts/bench.py).
 
