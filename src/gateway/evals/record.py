@@ -15,8 +15,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from gateway.config import Config, load_config
-from gateway.evals.cases import EVALS, SETTINGS, Case, load_cases
-from gateway.evals.recordings import Recording, load, save
+from gateway.evals.cases import SETTINGS, Case, load_cases
+from gateway.evals.recordings import RECORDINGS, Recording, load, save
 from gateway.evals.score import score
 from gateway.providers.base import Failure, ProviderError
 from gateway.providers.openai_api import OpenAIProvider
@@ -35,12 +35,12 @@ async def record_model(
     name: str,
     provider: OpenAIProvider,
     cases: list[Case],
-    root: Path = EVALS,
+    folder: Path = RECORDINGS,
     limit: int | None = None,
 ) -> str:
     """Returns why it stopped."""
     model = config.models[name]
-    done = load(name, model.id, cases, root)
+    done = load(model.provider, model.id, cases, folder)
     pause = 60 / config.providers[model.provider].requests_per_minute
     todo = [case for case in cases if case.id not in done][:limit]
     failures = 0
@@ -70,7 +70,6 @@ async def record_model(
         text = choice["message"].get("content") or ""
         done[case.id] = Recording(
             case_id=case.id,
-            model=name,
             provider=model.provider,
             model_id=model.id,
             model_reported=reply.get("model"),
@@ -84,7 +83,9 @@ async def record_model(
             settings=SETTINGS,
             fingerprint=case.fingerprint,
         )
-        save(name, done.values(), root)  # after every reply, so a crash loses nothing
+        save(
+            model.provider, model.id, done.values(), folder
+        )  # after every reply, so a crash loses nothing
         await asyncio.sleep(pause)
     return "complete" if len(done) == len(cases) else "reached --limit"
 
@@ -104,7 +105,8 @@ async def main(limit: int | None) -> None:
     reasons = dict(zip(ready, results, strict=True))
     print("| Model | Recorded | Status |\n|---|---|---|")
     for name in names:
-        count = len(load(name, config.models[name].id, cases))
+        model = config.models[name]
+        count = len(load(model.provider, model.id, cases))
         print(f"| {name} | {count}/{len(cases)} | {reasons.get(name, 'no key')} |")
     for provider in providers.values():
         await provider.aclose()

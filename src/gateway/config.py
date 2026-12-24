@@ -1,7 +1,7 @@
 """The routing config, checked at startup.
 
-`Config.models_for` is the only place that turns a request into an ordered list of models. The
-gateway and the release gate both call it, so the gate tests the rules that really run.
+`Config.models_for` and `Config.can_serve` decide which models may answer a request, and in what
+order. The gateway and the release gate both call them, so the gate tests the rules that really run.
 """
 
 from __future__ import annotations
@@ -215,6 +215,10 @@ class Config(Strict):
 
     def may_receive(self, model: str, data_class: DataClass) -> bool:
         return data_class == "public" or not self.provider_of(model).may_use_content
+
+    def can_serve(self, model: str, used: frozenset[str], max_tokens: int) -> bool:
+        """Does the model support these settings and this much output?"""
+        return used <= self.models[model].supports and max_tokens <= self.models[model].max_output
 
     def provider_of(self, model: str) -> Provider:
         return self.providers[self.models[model].provider]

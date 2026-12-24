@@ -1,8 +1,9 @@
-"""Recorded replies: one JSONL file per model, one line per case, kept in the repo."""
+"""Recorded replies: one JSONL file per provider and model ID, one line per case."""
 
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -11,11 +12,12 @@ from typing import Any
 from gateway.evals.cases import EVALS, Case
 from gateway.evals.score import score
 
+RECORDINGS = EVALS / "recordings"
+
 
 @dataclass(frozen=True)
 class Recording:
     case_id: str
-    model: str  # the name in the routing config
     provider: str
     model_id: str  # what the provider was asked for
     model_reported: str | None  # what the provider says answered
@@ -30,19 +32,20 @@ class Recording:
     fingerprint: str
 
 
-def path_for(model: str, root: Path = EVALS) -> Path:
-    return root / "recordings" / f"{model.replace('/', '__')}.jsonl"
+def path_for(provider: str, model_id: str, folder: Path = RECORDINGS) -> Path:
+    """Named after what was called, not our name for it, so changing a model keeps the old file."""
+    return folder / (re.sub(r"[^A-Za-z0-9.-]+", "_", f"{provider}_{model_id}") + ".jsonl")
 
 
 def load(
-    model: str, model_id: str, cases: Iterable[Case], root: Path = EVALS
+    provider: str, model_id: str, cases: Iterable[Case], folder: Path = RECORDINGS
 ) -> dict[str, Recording]:
-    """The recordings that still match their case and model ID, by case ID.
+    """The recordings that still match their case, by case ID.
 
     Scores are worked out again from the saved reply. A mismatch means the scorer changed or the
     file was edited, and either way the saved number cannot be trusted.
     """
-    path = path_for(model, root)
+    path = path_for(provider, model_id, folder)
     if not path.exists():
         return {}
     by_id = {case.id: case for case in cases}
@@ -50,7 +53,7 @@ def load(
     for line in path.read_text(encoding="utf-8").splitlines():
         row = Recording(**json.loads(line))
         case = by_id.get(row.case_id)
-        if not case or row.fingerprint != case.fingerprint or row.model_id != model_id:
+        if not case or row.fingerprint != case.fingerprint:
             continue
         if row.score != score(case.job, row.reply, case.expected):
             raise ValueError(f"{path.name}: the saved score of {row.case_id} does not match")
@@ -58,8 +61,10 @@ def load(
     return found
 
 
-def save(model: str, rows: Iterable[Recording], root: Path = EVALS) -> None:
-    path = path_for(model, root)
+def save(
+    provider: str, model_id: str, rows: Iterable[Recording], folder: Path = RECORDINGS
+) -> None:
+    path = path_for(provider, model_id, folder)
     path.parent.mkdir(parents=True, exist_ok=True)
     lines = [json.dumps(asdict(r), ensure_ascii=False) for r in sorted(rows, key=_case_id)]
     path.write_text("".join(line + "\n" for line in lines), encoding="utf-8", newline="\n")

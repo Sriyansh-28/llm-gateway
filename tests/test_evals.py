@@ -97,7 +97,7 @@ async def test_recording_saves_everything_and_skips_what_is_done(recorder):
     assert await run() == "complete"
     assert await run() == "complete"
     assert len(fake.requests) == 3
-    row = load("alpha/one", "one", cases, root)[cases[0].id]
+    row = load("alpha", "one", cases, root)[cases[0].id]
     assert row.reply == "alpha says hello to you"
     assert (row.score, row.completion_tokens, row.model_id) == (0, 5, "one")
     assert row.settings == {"temperature": 0}
@@ -109,7 +109,7 @@ async def test_recording_stops_for_the_day_and_waits_for_a_minute(recorder):
     day = FakeReply(status=429, body={"error": {"message": "Limit: free-models-per-day"}})
     fake.script("one", minute, FakeReply(), day)
     assert "quota" in await run()
-    assert len(load("alpha/one", "one", cases, root)) == 1
+    assert len(load("alpha", "one", cases, root)) == 1
     assert await run() == "complete"
 
 
@@ -123,8 +123,8 @@ async def test_a_changed_prompt_has_to_be_recorded_again(recorder):
     run, fake, cases, root = recorder
     await run()
     changed = [replace(cases[0], messages=[{"role": "user", "content": "new"}]), *cases[1:]]
-    assert set(load("alpha/one", "one", changed, root)) == {c.id for c in cases[1:]}
-    assert load("alpha/one", "another-model-id", cases, root) == {}
+    assert set(load("alpha", "one", changed, root)) == {c.id for c in cases[1:]}
+    assert load("alpha", "another-model-id", cases, root) == {}
     await run(changed)
     assert len(fake.requests) == 4
 
@@ -132,7 +132,7 @@ async def test_a_changed_prompt_has_to_be_recorded_again(recorder):
 async def test_an_edited_score_is_caught(recorder):
     run, _, cases, root = recorder
     await run()
-    path = path_for("alpha/one", root)
+    path = path_for("alpha", "one", root)
     path.write_text(path.read_text(encoding="utf-8").replace('"score": 0', '"score": 1'), "utf-8")
     with pytest.raises(ValueError, match="does not match"):
-        load("alpha/one", "one", cases, root)
+        load("alpha", "one", cases, root)
