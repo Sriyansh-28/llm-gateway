@@ -7,6 +7,11 @@ from pydantic import ValidationError
 from gateway.config import Features, Price, load_config, parse_config
 
 BETA = "beta: { kind: fake, limits_shared_by: provider }"
+REAL = """beta:
+    base_url: https://b.example/v1
+    api_key_env: K
+    may_use_content: false
+    terms: { url: "https://b.example/terms", read_on: 2026-12-24 }"""
 
 
 def test_the_shipped_config_is_valid():
@@ -22,9 +27,9 @@ def test_the_shipped_config_is_valid():
         ("[temperature, seed", "[temprature, seed", "unknown settings"),
         ("- models: [alpha/one, beta/one]",
          "- { when: { max_input_chars: 5 }, models: [alpha/one] }", "must match everything"),
-        (BETA, "beta: { base_url: 'https://b.example', api_key_env: K }",
+        (BETA, REAL,
          "mixes fake and real"),
-        (BETA, "beta: { base_url: 'http://b.example', api_key_env: K }", "https"),
+        (BETA, REAL.replace("https://b.example/v1", "http://b.example/v1"), "https"),
     ],
 )  # fmt: skip
 def test_mistakes_stop_the_app(old, new, message):
@@ -39,11 +44,11 @@ def test_the_first_matching_rule_wins():
     - { when: { max_input_chars: 10 }, models: [beta/one] }
     - { models: [alpha/one] }"""
     config = parse_config(TEST_CONFIG.replace("- models: [alpha/one, beta/one]", rules.strip()))
-    assert config.models_for("auto", Features(10, True)) == ("alpha/two",)
-    assert config.models_for("auto", Features(10, False)) == ("beta/one",)
-    assert config.models_for("auto", Features(11, True)) == ("alpha/one",)
-    assert config.models_for("beta/one", Features(11)) == ("beta/one",)
-    assert config.models_for("nope", Features(1)) is None
+    assert config.models_for("auto", Features(10, True), "public") == ("alpha/two",)
+    assert config.models_for("auto", Features(10, False), "public") == ("beta/one",)
+    assert config.models_for("auto", Features(11, True), "public") == ("alpha/one",)
+    assert config.models_for("beta/one", Features(11), "public") == ("beta/one",)
+    assert config.models_for("nope", Features(1), "public") is None
 
 
 def test_features_count_text_in_every_form():

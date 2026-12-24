@@ -17,6 +17,7 @@ from sqlalchemy import Date, Engine, cast, func, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as upsert
 from sqlalchemy.exc import OperationalError
 
+from gateway.config import DataClass
 from gateway.db import api_keys, budget_days, calls
 
 log = logging.getLogger("gateway.ledger")
@@ -58,6 +59,7 @@ class Ledger:
         key_id: int,
         asked_for: str,
         stream: bool,
+        data_class: DataClass,
         tokens: int,
         cost_nusd: int,
         ttl_s: float,
@@ -110,6 +112,7 @@ class Ledger:
                     key_id=key_id,
                     asked_for=asked_for,
                     stream=stream,
+                    data_class=data_class,
                     status="refused" if refused else "open",
                     error_code=refused and refusal_code(refused),
                     day=row.day,
